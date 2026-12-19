@@ -2254,6 +2254,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
             // VEYRA_TEST_ADAPTIVE_SCREEN_PHASE=1 and VEYRA_TEST_ARRIVAL_JITTER_MS=<sd> give
             // window capture what a USB card has: this phase and a late callback.
             const bool adaptiveCapturePhase=(physicalCapture||testReplayAsCard||(isScreen&&GetEnvironmentVariableW(L"VEYRA_TEST_ADAPTIVE_SCREEN_PHASE",nullptr,0)>0))&&GetEnvironmentVariableW(L"VEYRA_TEST_LEGACY_CAPTURE_PHASE",nullptr,0)==0;
+            const bool adaptiveStreamPhase=isRemote&&GetEnvironmentVariableW(L"VEYRA_EXPERIMENT_PS5_ADAPTIVE_PHASE",nullptr,0)>0;
             static const double testArrivalJitterMs=[]{wchar_t v[16]{};return GetEnvironmentVariableW(L"VEYRA_TEST_ARRIVAL_JITTER_MS",v,16)?std::clamp(_wtof(v),0.0,10.0):0.0;}();
             uint32_t testArrivalSeed=7;int64_t testCardStart=0,testCardFirstSample=0;
             const unsigned testReplayDropEvery=[]{wchar_t value[16]{};return GetEnvironmentVariableW(L"VEYRA_TEST_REPLAY_DROP_EVERY",value,16)?unsigned(std::clamp(_wtoi(value),0,120)):0u;}();
@@ -2598,7 +2599,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     // instead of 25 + 25 (60->30 replay, 2026-11-29). The phase cap
                     // (schedulerSafeCap) still bounds the #401 drift.
                     const bool allowFastPhaseLearn=host100ns()<fullTierCooldownUntil;
-                    if(adaptiveCapturePhase&&watch.phaseAnchor>0&&phaseSample&&!watch.smoothPromoted3x&&
+                    if((adaptiveCapturePhase||adaptiveStreamPhase)&&watch.phaseAnchor>0&&phaseSample&&!watch.smoothPromoted3x&&
                        !batch.historyReset&&!batch.fgRecovery&&!costSettling&&((!batch.fgFast&&!batch.fgMixedFallback)||allowFastPhaseLearn)&&
                        batch.batch.identity.settingsRevision==fgBudgetRevision&&watch.presentationGeneration==presentationGeneration.load()){
                         int64_t requiredDelay=0;
@@ -5044,7 +5045,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 // The pair's real span, as in 2.2.2: a stretched pair's generated frame is
                 // shown span/2 before B and must be ready there. schedulerSafeCap (nominal)
                 // still bounds the phase (#401).
-                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:liveInterval+processingAllowance;
+                // Opt-in PS5 VFG experiment: extra presentation phase, not a throughput override.
+                const bool bufferedStreamVfg=isStream&&options.fg&&options.settings.frameGenerationBackend==FrameGenerationBackend::Vfg&&GetEnvironmentVariableW(L"VEYRA_EXPERIMENT_VFG_BUFFER",nullptr,0)>0;
+                const auto legacyPairDelay=presentSinkFrameGeneration(options.settings.frameGenerationBackend)?0:liveInterval+processingAllowance+(bufferedStreamVfg?int64_t(250000):0);
                 // Dedup corrects the content PTS, but the kept callbacks can still arrive
                 // 17/33 ms apart for a 40 fps game. Map both times through the capture clock.
                 const bool smoothAnchor=pairAnchoredLive&&options.fg&&!isStream&&!legacyLivePacing&&
@@ -5053,7 +5056,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                 const bool smoothContentAnchor=smoothAnchor&&dedupActive&&cardTiming&&!pkt.pts.isUnknown();
                 const auto transportInterval=smoothContentAnchor?
                     liveSourceInterval100ns(pipeline::Rational::unknown(),activeSource->info().averageFps):0;
-                const bool marginPair=adaptiveCapturePhase&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend);
+                const bool streamMarginPair=adaptiveStreamPhase&&halfRate&&previewFgMultiplier==2&&options.settings.frameGenerationBackend==FrameGenerationBackend::AmdFrc;
+                const bool marginPair=(adaptiveCapturePhase||streamMarginPair)&&options.fg&&!presentSinkFrameGeneration(options.settings.frameGenerationBackend);
                 // Admission overwrites liveTimeline for the incoming pair.
                 // Retain the preceding deadline for an isolated first-copy
                 // correction on fixed half-rate VFG.
@@ -5260,12 +5264,12 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         const double fullTierNomMs=double(std::max<int64_t>(1,fullTierInterval(nominalPhaseInterval)))/10000.0;
                         if(lowerTier&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&
                            vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>fullTierNomMs*1.05&&(now-vfgChosenAt)<100000000LL){
-                            fullTierCooldownUntil=now+(int64_t(80000000)<<std::min(fullTierBackoffShift,2u));
+                            fullTierCooldownUntil=now+(int64_t(bufferedStreamVfg?10000000:80000000)<<std::min(fullTierBackoffShift,2u));
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,2u);
                             fullTierDisabledAtNomMs=fullTierNomMs;
                         }
                         const bool fullTierCooling=lowerTier&&!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
-                        const bool sustainable=!lowerTier||warmingHistory||fgBudget.sustainableForInterval(now,fullTierInterval(nominalPhaseInterval),presentP95,captureQueuedGpuMs);
+                        const bool bufferedVfgHeadroom=bufferedStreamVfg&&pairFgMultiplier==3&&captureQueuedGpuMs<nomMs*0.25&&fgBudget.predictedFull(now).value_or(0)+presentP95<=nomMs*1.08; const bool sustainable=!lowerTier||warmingHistory||bufferedVfgHeadroom||fgBudget.sustainableForInterval(now,fullTierInterval(nominalPhaseInterval),presentP95,captureQueuedGpuMs);
                         // B3 (2.2.3 plan, revised after review): while LiveFgRejectionHold holds, the
                         // pair is still judged by the regular rules below (full tier, reduced tier,
                         // faster model). If that would run FG and the FG cost estimate is fresh, the
@@ -5401,8 +5405,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             decision==pipeline::EnhanceGraph::FgDecision::MixedForBudget||
                             decision==pipeline::EnhanceGraph::FgDecision::Reduced||
                             decision==pipeline::EnhanceGraph::FgDecision::ReducedFast)){
-                            if(++fullTierStepDownStreak>=3u){
-                                fullTierCooldownUntil=now+(int64_t(80000000)<<std::min(fullTierBackoffShift,2u));
+                            if(++fullTierStepDownStreak>=(bufferedStreamVfg?15u:3u)){
+                                fullTierCooldownUntil=now+(int64_t(bufferedStreamVfg?10000000:80000000)<<std::min(fullTierBackoffShift,2u));
                                 fullTierBackoffShift=std::min(fullTierBackoffShift+1u,2u);
                                 fullTierStepDownStreak=0;
                                 fullTierProbeActive=false;fullTierProbeCleanSince=0;fullTierProbeOverStreak=0;
@@ -5515,7 +5519,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         // to saturate the GPU at 100% forever instead of stepping down cleanly.
                         if(lowerTier&&!warmingHistory&&!historyReset&&fullTierBackoffShift>0&&now>=fullTierCooldownUntil&&
                            vfgChosenFgMs>0.0&&(base+vfgChosenFgMs+blit)>nomMs*1.05&&(now-vfgChosenAt)<100000000LL){
-                            fullTierCooldownUntil=now+(int64_t(80000000)<<std::min(fullTierBackoffShift,2u));
+                            fullTierCooldownUntil=now+(int64_t(bufferedStreamVfg?10000000:80000000)<<std::min(fullTierBackoffShift,2u));
                             fullTierBackoffShift=std::min(fullTierBackoffShift+1u,2u);
                             fullTierDisabledAtNomMs=nomMs;
                         }
@@ -5536,8 +5540,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         if(admitted)return pipeline::EnhanceGraph::FgDecision::Evaluate;
                         auto engageFileCooldown=[&]{
                             if(lowerTier&&!fullTierCooling&&!warmingHistory&&!historyReset){
-                                if(++fullTierStepDownStreak>=3u){
-                                    fullTierCooldownUntil=now+(int64_t(80000000)<<std::min(fullTierBackoffShift,2u));
+                                if(++fullTierStepDownStreak>=(bufferedStreamVfg?15u:3u)){
+                                    fullTierCooldownUntil=now+(int64_t(bufferedStreamVfg?10000000:80000000)<<std::min(fullTierBackoffShift,2u));
                                     fullTierBackoffShift=std::min(fullTierBackoffShift+1u,2u);
                                     fullTierStepDownStreak=0;
                                     fullTierProbeActive=false;fullTierProbeCleanSince=0;fullTierProbeOverStreak=0;
@@ -5989,7 +5993,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                         paceRephasedReal=!fgHeld&&precedingHalfRatePair&&precedingHalfRatePair->anchored(out.batch.identity.epoch)&&
                             (capturePairDecision==pipeline::EnhanceGraph::FgDecision::Skip||capturePairDecision==pipeline::EnhanceGraph::FgDecision::Seed)&&out.batch.count==1;
                         const bool smoothedCapacity=smoothTransportAnchor||smoothContentAnchor;
-                        if(smoothedCapacity&&host100ns()>=nextLiveAnchorLog){
+                        if((smoothedCapacity||streamMarginPair)&&host100ns()>=nextLiveAnchorLog){
                             nextLiveAnchorLog=host100ns()+10000000;
                             veyra::log::info("live-anchor",std::format("revision={} contentClock={} callbackJitterMs={:.3f} clockDriftPpm={:.0f} snaps={} callbackMinusAnchorMs={:.3f} phaseMs={:.3f} deadlineExtraMs={:.3f} fgPhaseAllowanceMs={:.3f} contentLagReserveMs={:.3f} fgHeld={} capacityWaitMs={:.2f} (presentation anchor: source or deduplicated content PTS on the tracked capture clock; fgHeld: real frame shown when ready, phase unused; capacity wait applies under explicit VSync)",options.settings.revision,smoothContentAnchor,liveArrival.jitterMs(),liveArrival.driftPpm(smoothContentAnchor?transportInterval:nominalPhaseInterval),liveArrival.snaps(),double(liveInputReady-presentAnchor)/10000,double(pairDelay)/10000,double(pairExtra)/10000,double(fgPhaseAllowance)/10000,double(reserve)/10000,fgHeld,liveSmoothedCapacityWaitMs(double(nominalPhaseInterval)/10000/std::max(1u,previewFgMultiplier),fixedCapacityWait?0:liveArrival.jitterMs())));
                         }
@@ -6018,7 +6022,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                     watch->captureArrival=captureArrival;watch->presentationGeneration=jobGeneration;
                     // Learn enough phase for early content-clock deadlines on late capture slots.
                     // Never feed stretched hitch pairs into steady-state pairLatency (#401).
-                    watch->phaseAnchor=precedingHalfRatePair?0:smoothContentAnchor?presentAnchorFor(out.batch.b100ns):captureArrival;
+                    watch->phaseAnchor=precedingHalfRatePair?0:isStream?(streamMarginPair&&options.fg?liveInputReady:0):smoothContentAnchor?presentAnchorFor(out.batch.b100ns):captureArrival;
                     watch->nominalInterval=nominalPhaseInterval;
                     watch->stretchedPair=stretchedPair;
                     watch->smoothPromoted3x=smoothPromoted3x;

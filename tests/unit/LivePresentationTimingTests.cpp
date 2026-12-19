@@ -2973,5 +2973,25 @@ int main(){
               g.holdUntil(runStart, runStart + 19700) == 0,
               "CudaSliceGuard::holdUntil honors probe100ns > 0 even when enabled=false");
     }
+    {
+        using namespace veyra::engine;
+        constexpr int64_t interval=333333, legacy=333333, midpoint=interval/2;
+        LivePairLatency phase;
+        int64_t selected=legacy;
+        for(int i=0;i<90;++i){
+            const int64_t now=10000000+i*interval;
+            phase.observe(now,midpoint+50000);
+            selected=phase.select(now,legacy,interval,2);
+        }
+        check(selected>=midpoint+50000&&selected<=midpoint+60000,
+              "decoded 30 Hz pair converges to readiness plus margin");
+        check(legacy-selected>=80000,"adaptive pair eliminates at least 8 ms of modeled reserve");
+        const auto jitterNeed=midpoint+100000;
+        check(phase.enforceAdmissionFloor(jitterNeed,legacy)>=jitterNeed,
+              "late decode or GPU readiness raises admission floor");
+        phase.reset();
+        check(phase.select(50000000,legacy,interval,2)==legacy,
+              "stream reset restores conservative phase");
+    }
     return failed?1:0;
 }
