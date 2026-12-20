@@ -5269,7 +5269,9 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fullTierDisabledAtNomMs=fullTierNomMs;
                         }
                         const bool fullTierCooling=lowerTier&&!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
-                        const bool bufferedVfgHeadroom=bufferedStreamVfg&&pairFgMultiplier==3&&captureQueuedGpuMs<nomMs*0.25&&fgBudget.predictedFull(now).value_or(0)+presentP95<=nomMs*1.08; const bool sustainable=!lowerTier||warmingHistory||bufferedVfgHeadroom||fgBudget.sustainableForInterval(now,fullTierInterval(nominalPhaseInterval),presentP95,captureQueuedGpuMs);
+                        const bool bufferedVfgHeadroom=bufferedStreamVfg&&pairFgMultiplier==3&&captureQueuedGpuMs<nomMs*0.25&&fgBudget.predictedFull(now).value_or(0)+presentP95<=nomMs*1.08; const bool medianHeadroom=lowerTier&&pairFgMultiplier>=3&&!smoothPromoted3x&&!warmingHistory&&!historyReset&&!fullTierCooling&&!fgRejectionHold.held()&&
+                            fgBudget.hasMultiFrameHeadroom(now,fullTierInterval(nominalPhaseInterval),deadline,elapsed,presentP95,captureQueuedGpuMs);
+                        const bool sustainable=!lowerTier||warmingHistory||bufferedVfgHeadroom||medianHeadroom||fgBudget.sustainableForInterval(now,fullTierInterval(nominalPhaseInterval),presentP95,captureQueuedGpuMs);
                         // B3 (2.2.3 plan, revised after review): while LiveFgRejectionHold holds, the
                         // pair is still judged by the regular rules below (full tier, reduced tier,
                         // faster model). If that would run FG and the FG cost estimate is fresh, the
@@ -5302,7 +5304,7 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                                 }
                             }
                         }else{
-                            admitted=!stretchedHold&&!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,earliest);
+                            admitted=!stretchedHold&&!held&&!fullTierCooling&&sustainable&&fgBudget.admitBy(deadline,medianHeadroom?deadline:earliest);
                         }
                         if(observePhase&&!admitted&&!dryRun&&!fullTierCooling&&!precedingHalfRatePair)pairLatency.observe(now,neededPhase);
                         if(admitted&&!warmingHistory&&!historyReset){
@@ -5524,8 +5526,11 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                             fullTierDisabledAtNomMs=nomMs;
                         }
                         const bool fullTierCooling=lowerTier&&!warmingHistory&&!historyReset&&(now<fullTierCooldownUntil||fullTierProbeDisabled);
-                        const bool fileSustainable=!lowerTier||warmingHistory||fgBudget.sustainableForInterval(now,nominalInterval,blit,queuedGpuMs);
-                        const auto originalAdmission=fgBudget.admitFile(now,firstDeadline,deadline,outputInterval,elapsed,blit,first,warmingHistory,queuedGpuMs,options.settings.fgStrictAdmission);
+                        const bool medianHeadroom=lowerTier&&retainedFits&&!warmingHistory&&!historyReset&&!fullTierCooling&&
+                            fgBudget.hasMultiFrameHeadroom(now,nominalInterval,deadline,elapsed,blit,queuedGpuMs,double(outputInterval)/10000.0)&&
+                            (!options.settings.fgStrictAdmission||fgBudget.canAdmitReduced(now,firstDeadline,outputInterval,elapsed,blit,first,queuedGpuMs));
+                        const bool fileSustainable=!lowerTier||warmingHistory||medianHeadroom||fgBudget.sustainableForInterval(now,nominalInterval,blit,queuedGpuMs);
+                        const auto originalAdmission=medianHeadroom?fgBudget.admitBy(deadline,deadline):fgBudget.admitFile(now,firstDeadline,deadline,outputInterval,elapsed,blit,first,warmingHistory,queuedGpuMs,options.settings.fgStrictAdmission);
                         const bool overloadProbe=originalAdmission&&!retainedFits&&!fullTierCooling&&fileSustainable&&vfgOverload.allowProbe(now);
                         if(overloadProbe)veyra::log::info("vfg-overload-probe",std::format("source={} requested={} probeIntervalMs=30000 (one full group using original admission; no deadline extension)",batch.identity.sourceFrameId,options.fgMultiplier));
                         const auto admitted=!fullTierCooling&&fileSustainable&&originalAdmission&&(retainedFits||overloadProbe);

@@ -743,5 +743,32 @@ int main(){
         }
         check(recovered&&!hold.held(),"#481 LiveFgRejectionHold recovers automatically once GPU cost returns to budget");
     }
+    {
+        veyra::engine::FgRecoveryBudget budget;
+        constexpr int64_t t0=80000000,interval=333333;
+        for(int i=0;i<10;++i){
+            const bool spike=i==4;
+            const double fg=spike?30.0:14.0,base=spike?20.0:6.0;
+            budget.complete(base+fg,true,false,t0+i*interval,fg);
+        }
+        const int64_t at=t0+9*interval;
+        check(budget.predicted(at)&&*budget.predicted(at)>40,"one hitch makes the p95 3x/4x group look unsustainable");
+        check(!budget.canAdmit(at,at+200000,0,1),"p95 admission still refuses that hitch");
+        check(budget.hasMultiFrameHeadroom(at,interval,at+200000,0,1,0),"median ~20 ms on a 33 ms interval keeps 3x/4x");
+        check(!budget.hasMultiFrameHeadroom(at,interval,at+50000,0,1,0),"headroom does not admit a deadline the median group cannot reach");
+        check(!budget.hasMultiFrameHeadroom(at,interval,at+200000,0,1,20),"queued GPU work consumes the source-interval headroom");
+        veyra::engine::FgRecoveryBudget overloaded;
+        for(int i=0;i<10;++i)overloaded.complete(40,true,false,t0+i*interval,32);
+        check(!overloaded.hasMultiFrameHeadroom(at,interval,at+200000,0,1,0),"a median group over 85% of the interval keeps the overload protection");
+        check(!overloaded.canAdmit(at,at+200000,0,1),"the same overload still fails the p95 deadline check");
+        veyra::engine::FgRecoveryBudget unknown;
+        unknown.complete(6,false,false,at);
+        check(!unknown.hasMultiFrameHeadroom(at,interval,at+300000,0,0,0),"base cost without an FG sample cannot invent 3x/4x headroom");
+        veyra::engine::FgRecoveryBudget hitch;
+        for(int i=0;i<12;++i)hitch.complete(6.5,true,false,40000000+i*166667,1.5);
+        hitch.complete(100,true,false,42200000,90);
+        check(!hitch.admit(42200000,42366667,0,1),"one overload sample still limits p95 admission");
+        check(hitch.hasMultiFrameHeadroom(42200000,333333,42400000,0,1,0),"that same hitch leaves median 3x/4x headroom");
+    }
     return failures?1:0;
 }

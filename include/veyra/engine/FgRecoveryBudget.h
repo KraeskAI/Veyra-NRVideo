@@ -51,6 +51,15 @@ class FgRecoveryBudget {
         std::nth_element(current.begin(),current.begin()+index,current.begin()+count);
         return current[index];
     }
+    static std::optional<double> median(const std::deque<Sample>& values,int64_t now,int64_t age){
+        std::array<double,kMaxSamples> current;
+        size_t count=0;
+        for(const auto& sample:values)if(sample.time>=now-age)current[count++]=sample.ms;
+        if(count<5)return {};
+        const auto index=count/2;
+        std::nth_element(current.begin(),current.begin()+index,current.begin()+count);
+        return current[index];
+    }
 public:
     void reset(){base_.clear();fg_.clear();warmup_.clear();first_.reset();midpoint_.reset();limited_=false;recoveryPairs_=0;baseEwma_=0.0;overloadBaseSnapshot_=0.0;hasBaseEwma_=false;lastFullEvalAt_=0;lastFullMs_=0;lastFullAt_=0;snapshotPending_=false;pendingGroups_=0;pendingSum_=0.0;}
     void fgCost(double ms,int64_t now){add(fg_,now,ms);}
@@ -193,6 +202,15 @@ public:
     // admission would see the base cost alone. A held pair is a dry run only while
     // this is true.
     bool fgEstimateFresh(int64_t now)const{return p95(fg_,now,20000000).has_value();}
+    bool hasMultiFrameHeadroom(int64_t now,int64_t interval,int64_t deadline,double elapsed,double present,double queuedMs=0,double graceMs=10.0)const{
+        const auto base=median(base_,now,10000000),fg=median(fg_,now,20000000);
+        if(!base||!fg||*fg<=0||interval<=0||!std::isfinite(queuedMs)||!std::isfinite(present))return false;
+        const double queued=std::max(0.0,queuedMs),blit=std::max(0.0,present);
+        if(queued+*base+*fg+blit>double(interval)/10000.0*0.85)return false;
+        const double progress=std::clamp(std::isfinite(elapsed)?elapsed:0.0,0.0,queued+*base);
+        const double need=std::max(0.0,queued+*base+*fg-progress)+blit;
+        return double(deadline-now)/10000.0+graceMs>=need;
+    }
     bool admit(int64_t now,int64_t deadline,double elapsed,double present,bool warmingHistory=false,double queuedMs=0){
         return admitBy(deadline,now+requiredDeadlineLead(now,elapsed,present,warmingHistory,queuedMs));
     }
