@@ -2397,6 +2397,42 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_link_options(veyra_amd_offline_bench PRIVATE /STACK:8388608)
   target_link_libraries(veyra_amd_offline_bench PRIVATE veyra_engine ${FFMPEG_LIBRARIES} psapi dxgi d3d12 ole32)
 
+  # Isolated FSR 1 (EASU + RCAS) spatial compute prototype for the AMD SR feasibility study (m2-s).
+  # Standalone: no veyra_engine, no graph integration. Shaders are the unmodified FidelityFX SDK
+  # 1.1.4 pass sources, compiled here and consumed only by this tool and the study script.
+  # EXCLUDE_FROM_ALL: product builds never compile it; build it explicitly with --target.
+  if(EXISTS "${VEYRA_FIDELITYFX_ROOT}/include/FidelityFX/gpu/fsr1/ffx_fsr1.h" AND
+     EXISTS "${VEYRA_FIDELITYFX_ROOT}/src/backends/dx12/shaders/fsr1/ffx_fsr1_easu_pass.hlsl")
+    veyra_find_dxc(VEYRA_FSR1_PROTO_DXC)
+    set(VEYRA_FSR1_GPU "${VEYRA_FIDELITYFX_ROOT}/include/FidelityFX/gpu")
+    set(VEYRA_FSR1_PASS "${VEYRA_FIDELITYFX_ROOT}/src/backends/dx12/shaders/fsr1")
+    set(VEYRA_FSR1_OUT "${CMAKE_CURRENT_BINARY_DIR}/shaders/fsr1proto")
+    set(VEYRA_FSR1_COMMON -T cs_6_0 -E CS -O3 -Qstrip_debug -Qstrip_reflect
+        -DFFX_GPU=1 -DFFX_HLSL=1 -DFFX_FSR1_EMBED_ROOTSIG=1
+        -DFFX_FSR1_OPTION_RCAS_PASSTHROUGH_ALPHA=0 -DFFX_FSR1_OPTION_SRGB_CONVERSIONS=0
+        -I "${VEYRA_FSR1_GPU}" -I "${VEYRA_FSR1_GPU}/fsr1")
+    file(MAKE_DIRECTORY "${VEYRA_FSR1_OUT}")
+    add_custom_command(OUTPUT "${VEYRA_FSR1_OUT}/easu_rcas.dxil"
+      COMMAND "${VEYRA_FSR1_PROTO_DXC}" ${VEYRA_FSR1_COMMON} -DFFX_FSR1_OPTION_APPLY_RCAS=1
+              -Fo "${VEYRA_FSR1_OUT}/easu_rcas.dxil" "${VEYRA_FSR1_PASS}/ffx_fsr1_easu_pass.hlsl"
+      DEPENDS "${VEYRA_FSR1_PASS}/ffx_fsr1_easu_pass.hlsl" VERBATIM)
+    add_custom_command(OUTPUT "${VEYRA_FSR1_OUT}/easu_only.dxil"
+      COMMAND "${VEYRA_FSR1_PROTO_DXC}" ${VEYRA_FSR1_COMMON} -DFFX_FSR1_OPTION_APPLY_RCAS=0
+              -Fo "${VEYRA_FSR1_OUT}/easu_only.dxil" "${VEYRA_FSR1_PASS}/ffx_fsr1_easu_pass.hlsl"
+      DEPENDS "${VEYRA_FSR1_PASS}/ffx_fsr1_easu_pass.hlsl" VERBATIM)
+    add_custom_command(OUTPUT "${VEYRA_FSR1_OUT}/rcas.dxil"
+      COMMAND "${VEYRA_FSR1_PROTO_DXC}" ${VEYRA_FSR1_COMMON} -DFFX_FSR1_OPTION_APPLY_RCAS=1
+              -Fo "${VEYRA_FSR1_OUT}/rcas.dxil" "${VEYRA_FSR1_PASS}/ffx_fsr1_rcas_pass.hlsl"
+      DEPENDS "${VEYRA_FSR1_PASS}/ffx_fsr1_rcas_pass.hlsl" VERBATIM)
+    add_executable(veyra_amd_sr_feasibility EXCLUDE_FROM_ALL tools/amd_sr_feasibility/main.cpp
+      "${VEYRA_FSR1_OUT}/easu_rcas.dxil" "${VEYRA_FSR1_OUT}/easu_only.dxil" "${VEYRA_FSR1_OUT}/rcas.dxil")
+    target_compile_features(veyra_amd_sr_feasibility PRIVATE cxx_std_20)
+    target_compile_options(veyra_amd_sr_feasibility PRIVATE /utf-8 /wd4505)
+    target_compile_definitions(veyra_amd_sr_feasibility PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_include_directories(veyra_amd_sr_feasibility SYSTEM PRIVATE "${VEYRA_FIDELITYFX_ROOT}/include")
+    target_link_libraries(veyra_amd_sr_feasibility PRIVATE dxgi d3d12)
+  endif()
+
   add_executable(veyra_offline_bench_tests tests/unit/OfflineBenchMetricsTests.cpp)
   target_compile_features(veyra_offline_bench_tests PRIVATE cxx_std_20)
   target_compile_options(veyra_offline_bench_tests PRIVATE /utf-8)

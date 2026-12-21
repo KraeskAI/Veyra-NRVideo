@@ -1,0 +1,1095 @@
+{
+  "schemaVersion": "AmdSrFeasibility/1",
+  "generatedUtc": "2026-12-21T07:19:21Z",
+  "gitHead": "1b2713915966fee998641ab3e6f10d4b51c98d87",
+  "adapter": "AMD Radeon RX 6700 XT",
+  "costRounds": 3,
+  "xessRuntimeSha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7",
+  "costSamplesMsP50": {
+    "nis_sharp25_default": {
+      "srMedianMs": [
+        0.5013,
+        0.5013,
+        0.5015
+      ],
+      "flowMedianMs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "amf_hq_scaler": {
+      "srMedianMs": [
+        1.7183,
+        1.7058,
+        1.7037
+      ],
+      "flowMedianMs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "fsr31_zeromotion_72frames": {
+      "srMedianMs": [
+        1.8434,
+        1.8431,
+        1.8438
+      ],
+      "flowMedianMs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "fsr31_flow_72frames": {
+      "srMedianMs": [
+        1.8271,
+        1.8259,
+        1.8253
+      ],
+      "flowMedianMs": [
+        0.3401,
+        0.3386,
+        0.3384
+      ]
+    },
+    "xess_zeromotion_72frames": {
+      "srMedianMs": [
+        4.0674,
+        4.0679,
+        4.0694
+      ],
+      "flowMedianMs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "xess_flow_72frames": {
+      "srMedianMs": [
+        4.3114,
+        4.3127,
+        4.3163
+      ],
+      "flowMedianMs": [
+        0.3396,
+        0.3396,
+        0.3399
+      ]
+    }
+  },
+  "clips": [
+    {
+      "id": "studio_t1",
+      "description": "Real 4K studio footage (Pexels, local project asset), t=1.0 s",
+      "truthSha256": "c17d9a9b81e12f4a3fb46d4d2a978423c0ca2eb8c74b279566a68b37104d6528",
+      "lowSha256": "afc64d46816d17e0026a4d48b6231fefb2be9450e74a7d2c64a9c49d3d226807",
+      "methods": [
+        {
+          "id": "cpu_bilinear",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 37.2913457941898,
+            "ssimLuma": 0.8949810175814553,
+            "edgePsnrDb": 32.58065328135284,
+            "gradientEnergyRatio": 0.5756214958762153,
+            "overshootFraction": 0.0
+          }
+        },
+        {
+          "id": "cpu_bicubic",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 37.61565691086892,
+            "ssimLuma": 0.9015090015069928,
+            "edgePsnrDb": 33.221279423536075,
+            "gradientEnergyRatio": 0.6587438801105847,
+            "overshootFraction": 8.946677800310152e-05
+          }
+        },
+        {
+          "id": "cpu_lanczos",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 37.67927429584733,
+            "ssimLuma": 0.9029241570575145,
+            "edgePsnrDb": 33.35762412191753,
+            "gradientEnergyRatio": 0.6861374059583866,
+            "overshootFraction": 5.9161567100566456e-05
+          }
+        },
+        {
+          "id": "nis_sharp25_default",
+          "kind": "existing spatial (NIS)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\nis_sharp25_default.json --warmup-frames 12 --measure-frames 60 --label nis_sharp25_default --sr nis --nis-sharpness 25 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\nis_sharp25_default.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "C96BBF9FCD6EF9FFFC7BA72A98B21C7961C47B479416BFBA1138A89CA7132A9E",
+          "quality": {
+            "psnrDb": 37.54170793228013,
+            "ssimLuma": 0.9032897314116993,
+            "edgePsnrDb": 32.98671979472773,
+            "gradientEnergyRatio": 0.7234274142659259,
+            "overshootFraction": 0.00016915378675080327
+          },
+          "gpuMsP50": 0.5013,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "nis_sharp0",
+          "kind": "existing spatial (NIS)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\nis_sharp0.json --warmup-frames 12 --measure-frames 60 --label nis_sharp0 --sr nis --nis-sharpness 0 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\nis_sharp0.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "BEFCB2879E05EC1CD0057B4CFCEAB25B3FF43C862299C314274A3668F7AA4C73",
+          "quality": {
+            "psnrDb": 37.61041941661952,
+            "ssimLuma": 0.901620990343866,
+            "edgePsnrDb": 33.23754177338548,
+            "gradientEnergyRatio": 0.6687049355631858,
+            "overshootFraction": 3.356513398766831e-05
+          }
+        },
+        {
+          "id": "amf_hq_scaler",
+          "kind": "AMF HQ scaler",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\amf_hq_scaler.json --warmup-frames 12 --measure-frames 60 --label amf_hq_scaler --sr amf10 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\amf_hq_scaler.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "DBC0222FB8E1638B906A9BB1EA13B7ED2C6EE6E6C4D0B168E79E05DDC1C743DC",
+          "quality": {
+            "psnrDb": 37.50104663163219,
+            "ssimLuma": 0.9017975544968143,
+            "edgePsnrDb": 33.029120504011786,
+            "gradientEnergyRatio": 0.7031895989659115,
+            "overshootFraction": 0.00011228623959903429
+          },
+          "gpuMsP50": 1.7058,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "fsr31_zeromotion_1frame",
+          "kind": "FSR 3.1 temporal (no history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\fsr31_zeromotion_1frame.json --warmup-frames 0 --measure-frames 1 --label fsr31_zeromotion_1frame --sr fsr31 --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\fsr31_zeromotion_1frame.raw",
+          "exitCode": 1,
+          "benchPassed": false,
+          "outputSha256": "EFC6FAEB36B09D3E38FD9FEB995923DA7AC54470B3E5FC306938008375D44B58",
+          "quality": {
+            "psnrDb": 37.099553717142186,
+            "ssimLuma": 0.8938008535093543,
+            "edgePsnrDb": 32.03217763705036,
+            "gradientEnergyRatio": 0.5650906636786633,
+            "overshootFraction": 7.123535630476369e-06
+          }
+        },
+        {
+          "id": "fsr31_zeromotion_72frames",
+          "kind": "FSR 3.1 temporal (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\fsr31_zeromotion_72frames.json --warmup-frames 12 --measure-frames 60 --label fsr31_zeromotion_72frames --sr fsr31 --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\fsr31_zeromotion_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "D5AA8A365B7F88F9F35DA62318D001E63105FC06E50CAF9426524D1E4C30E137",
+          "quality": {
+            "psnrDb": 36.39324691090196,
+            "ssimLuma": 0.8907874786123195,
+            "edgePsnrDb": 30.28490799736459,
+            "gradientEnergyRatio": 0.6283449609474048,
+            "overshootFraction": 4.829515681678894e-07
+          },
+          "gpuMsP50": 1.8434,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "fsr31_flow_72frames",
+          "kind": "FSR 3.1 temporal + AMD flow (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\fsr31_flow_72frames.json --warmup-frames 12 --measure-frames 60 --label fsr31_flow_72frames --sr fsr31 --sr-motion flow --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\fsr31_flow_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "D5AA8A365B7F88F9F35DA62318D001E63105FC06E50CAF9426524D1E4C30E137",
+          "quality": {
+            "psnrDb": 36.39324691090196,
+            "ssimLuma": 0.8907874786123195,
+            "edgePsnrDb": 30.28490799736459,
+            "gradientEnergyRatio": 0.6283449609474048,
+            "overshootFraction": 4.829515681678894e-07
+          },
+          "gpuMsP50": 1.8259,
+          "gpuFlowMs": 0.3386
+        },
+        {
+          "id": "xess_zeromotion_1frame",
+          "kind": "XeSS SR temporal (no history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\xess_zeromotion_1frame.json --warmup-frames 0 --measure-frames 1 --label xess_zeromotion_1frame --sr xess --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\xess_zeromotion_1frame.raw",
+          "exitCode": 1,
+          "benchPassed": false,
+          "outputSha256": "6710B5EA40338209C829C9085D970C35B5B296FE00FA755F6B0ED3C1EFABDCE4",
+          "quality": {
+            "psnrDb": 37.20726860536912,
+            "ssimLuma": 0.8973098945478871,
+            "edgePsnrDb": 32.047345805478656,
+            "gradientEnergyRatio": 0.6272591756624518,
+            "overshootFraction": 0.0
+          }
+        },
+        {
+          "id": "xess_zeromotion_72frames",
+          "kind": "XeSS SR temporal (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\xess_zeromotion_72frames.json --warmup-frames 12 --measure-frames 60 --label xess_zeromotion_72frames --sr xess --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\xess_zeromotion_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "1C5EE0BDE296BBAFB5DE28C0DE539E2F4338F080A65343529C436106984233E5",
+          "quality": {
+            "psnrDb": 37.005973436653655,
+            "ssimLuma": 0.8978072304655933,
+            "edgePsnrDb": 31.407723203712514,
+            "gradientEnergyRatio": 0.6506328728703539,
+            "overshootFraction": 2.414757840839447e-07
+          },
+          "gpuMsP50": 4.0679,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "xess_flow_72frames",
+          "kind": "XeSS SR temporal + AMD flow (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t1_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\xess_flow_72frames.json --warmup-frames 12 --measure-frames 60 --label xess_flow_72frames --sr xess --sr-motion flow --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t1\\xess_flow_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "1C5EE0BDE296BBAFB5DE28C0DE539E2F4338F080A65343529C436106984233E5",
+          "quality": {
+            "psnrDb": 37.005973436653655,
+            "ssimLuma": 0.8978072304655933,
+            "edgePsnrDb": 31.407723203712514,
+            "gradientEnergyRatio": 0.6506328728703539,
+            "overshootFraction": 2.414757840839447e-07
+          },
+          "gpuMsP50": 4.3127,
+          "gpuFlowMs": 0.3396
+        },
+        {
+          "id": "fsr1_easu_only",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.4875,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": false,
+            "sharpnessStops": 0.0,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4872,
+              "min": 0.4866,
+              "max": 1.1018
+            },
+            "rcasMs": {
+              "p50": 0.0003,
+              "min": 0.0003,
+              "max": 0.0004
+            },
+            "totalMs": {
+              "p50": 0.4875,
+              "p95": 0.4882,
+              "min": 0.4869,
+              "max": 1.1022
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 37.53804712233555,
+            "ssimLuma": 0.8991316998252266,
+            "edgePsnrDb": 33.1780151420898,
+            "gradientEnergyRatio": 0.6341861315879956,
+            "overshootFraction": 4.225826221469032e-06
+          }
+        },
+        {
+          "id": "fsr1_easu_rcas_default",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.6176,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu+rcas",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": true,
+            "sharpnessStops": 1.6,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4885,
+              "min": 0.4847,
+              "max": 1.1093
+            },
+            "rcasMs": {
+              "p50": 0.1291,
+              "min": 0.1286,
+              "max": 0.7338
+            },
+            "totalMs": {
+              "p50": 0.6176,
+              "p95": 0.69,
+              "min": 0.6141,
+              "max": 1.2491
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 37.542953430758416,
+            "ssimLuma": 0.9002495270346713,
+            "edgePsnrDb": 33.160592973788425,
+            "gradientEnergyRatio": 0.6536885819732406,
+            "overshootFraction": 1.6782566993834156e-05
+          }
+        },
+        {
+          "id": "fsr1_easu_rcas_strong",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.6178,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu+rcas",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": true,
+            "sharpnessStops": 0.5,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4886,
+              "min": 0.4842,
+              "max": 0.6164
+            },
+            "rcasMs": {
+              "p50": 0.1292,
+              "min": 0.1286,
+              "max": 0.7509
+            },
+            "totalMs": {
+              "p50": 0.6178,
+              "p95": 0.6947,
+              "min": 0.6131,
+              "max": 1.2995
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 37.5073774802869,
+            "ssimLuma": 0.901803071021622,
+            "edgePsnrDb": 33.010600354072935,
+            "gradientEnergyRatio": 0.7025647753428858,
+            "overshootFraction": 0.00010069540196300494
+          }
+        }
+      ]
+    },
+    {
+      "id": "studio_t5",
+      "description": "Real 4K studio footage (Pexels, local project asset), t=5.0 s",
+      "truthSha256": "9289564cb64f92c679628aa557a3596f12a7ca93c74498ac8f4bcea3a1d8ac9e",
+      "lowSha256": "491f31c751571995760cdbf1557d13885e2bf36b27dc1427d6576e98a239346a",
+      "methods": [
+        {
+          "id": "cpu_bilinear",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 39.755399016212785,
+            "ssimLuma": 0.9370451131536908,
+            "edgePsnrDb": 34.647652161383505,
+            "gradientEnergyRatio": 0.6816064183077208,
+            "overshootFraction": 6.036894602098618e-07
+          }
+        },
+        {
+          "id": "cpu_bicubic",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 40.206731832308016,
+            "ssimLuma": 0.9413247032824154,
+            "edgePsnrDb": 35.61396631072949,
+            "gradientEnergyRatio": 0.751945638163432,
+            "overshootFraction": 8.982899167922743e-05
+          }
+        },
+        {
+          "id": "cpu_lanczos",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 40.29539370649167,
+            "ssimLuma": 0.9421945517657688,
+            "edgePsnrDb": 35.81540140911771,
+            "gradientEnergyRatio": 0.7741961069859957,
+            "overshootFraction": 5.904082920852448e-05
+          }
+        },
+        {
+          "id": "nis_sharp25_default",
+          "kind": "existing spatial (NIS)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\nis_sharp25_default.json --warmup-frames 12 --measure-frames 60 --label nis_sharp25_default --sr nis --nis-sharpness 25 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\nis_sharp25_default.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "9B7F6B49762C1364FE7B44CFBDF2F4BBEC9FCAE7455795A4ACA5EFE9BA42B677",
+          "quality": {
+            "psnrDb": 40.02785299104299,
+            "ssimLuma": 0.9418485081097325,
+            "edgePsnrDb": 35.16776943550434,
+            "gradientEnergyRatio": 0.8054533502280421,
+            "overshootFraction": 0.0001943880061875755
+          },
+          "gpuMsP50": 0.5013,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "nis_sharp0",
+          "kind": "existing spatial (NIS)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\nis_sharp0.json --warmup-frames 12 --measure-frames 60 --label nis_sharp0 --sr nis --nis-sharpness 0 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\nis_sharp0.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "9413D98A0FAFF43BB0DDAC9F4C9B792D58A2E559161A380169EDC7B7349D2BC6",
+          "quality": {
+            "psnrDb": 40.19636161283738,
+            "ssimLuma": 0.9413179318422943,
+            "edgePsnrDb": 35.6502371814635,
+            "gradientEnergyRatio": 0.7593309073114459,
+            "overshootFraction": 3.6704319180759595e-05
+          }
+        },
+        {
+          "id": "amf_hq_scaler",
+          "kind": "AMF HQ scaler",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\amf_hq_scaler.json --warmup-frames 12 --measure-frames 60 --label amf_hq_scaler --sr amf10 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\amf_hq_scaler.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "2B473E150C083D054A80226E113131EADBBCBE2A83DB85FBB63961ED86A2D5C2",
+          "quality": {
+            "psnrDb": 39.954882941259804,
+            "ssimLuma": 0.9404252240188398,
+            "edgePsnrDb": 35.21267107168195,
+            "gradientEnergyRatio": 0.786281793540941,
+            "overshootFraction": 0.0001262918350759031
+          },
+          "gpuMsP50": 1.7058,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "fsr31_zeromotion_1frame",
+          "kind": "FSR 3.1 temporal (no history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\fsr31_zeromotion_1frame.json --warmup-frames 0 --measure-frames 1 --label fsr31_zeromotion_1frame --sr fsr31 --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\fsr31_zeromotion_1frame.raw",
+          "exitCode": 1,
+          "benchPassed": false,
+          "outputSha256": "5D211B2AC024F4964BF66522947450A2AD9D488C7E566EF1DEAD9F7F6F83B510",
+          "quality": {
+            "psnrDb": 39.43572897820279,
+            "ssimLuma": 0.9360484117304292,
+            "edgePsnrDb": 33.81596664865629,
+            "gradientEnergyRatio": 0.671688764598242,
+            "overshootFraction": 6.64058406230848e-06
+          }
+        },
+        {
+          "id": "fsr31_zeromotion_72frames",
+          "kind": "FSR 3.1 temporal (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\fsr31_zeromotion_72frames.json --warmup-frames 12 --measure-frames 60 --label fsr31_zeromotion_72frames --sr fsr31 --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\fsr31_zeromotion_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "29D9D7C91737A3BA9A0A913998929AAC202D801434D5937E65483CBC03D4DA2F",
+          "quality": {
+            "psnrDb": 38.080016776651455,
+            "ssimLuma": 0.9300386058676705,
+            "edgePsnrDb": 31.098426706431272,
+            "gradientEnergyRatio": 0.7269239942701489,
+            "overshootFraction": 6.036894602098618e-07
+          },
+          "gpuMsP50": 1.8434,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "fsr31_flow_72frames",
+          "kind": "FSR 3.1 temporal + AMD flow (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\fsr31_flow_72frames.json --warmup-frames 12 --measure-frames 60 --label fsr31_flow_72frames --sr fsr31 --sr-motion flow --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\fsr31_flow_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "29D9D7C91737A3BA9A0A913998929AAC202D801434D5937E65483CBC03D4DA2F",
+          "quality": {
+            "psnrDb": 38.080016776651455,
+            "ssimLuma": 0.9300386058676705,
+            "edgePsnrDb": 31.098426706431272,
+            "gradientEnergyRatio": 0.7269239942701489,
+            "overshootFraction": 6.036894602098618e-07
+          },
+          "gpuMsP50": 1.8259,
+          "gpuFlowMs": 0.3386
+        },
+        {
+          "id": "xess_zeromotion_1frame",
+          "kind": "XeSS SR temporal (no history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\xess_zeromotion_1frame.json --warmup-frames 0 --measure-frames 1 --label xess_zeromotion_1frame --sr xess --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\xess_zeromotion_1frame.raw",
+          "exitCode": 1,
+          "benchPassed": false,
+          "outputSha256": "3596C80361C6E31B7FAD571B02ACA569047A1E745FFCC52FF1F0C1449C4D623F",
+          "quality": {
+            "psnrDb": 39.450778948392724,
+            "ssimLuma": 0.9372801009657552,
+            "edgePsnrDb": 33.62594522405964,
+            "gradientEnergyRatio": 0.7225381104888171,
+            "overshootFraction": 0.0
+          }
+        },
+        {
+          "id": "xess_zeromotion_72frames",
+          "kind": "XeSS SR temporal (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\xess_zeromotion_72frames.json --warmup-frames 12 --measure-frames 60 --label xess_zeromotion_72frames --sr xess --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\xess_zeromotion_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "06ADB1D966522A48A935448CAB20D045CEDD1767E082AE1809F363A53B89E1F2",
+          "quality": {
+            "psnrDb": 39.06898775156239,
+            "ssimLuma": 0.9370184187228726,
+            "edgePsnrDb": 32.676653374622646,
+            "gradientEnergyRatio": 0.7416868951936684,
+            "overshootFraction": 0.0
+          },
+          "gpuMsP50": 4.0679,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "xess_flow_72frames",
+          "kind": "XeSS SR temporal + AMD flow (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\studio_t5_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\xess_flow_72frames.json --warmup-frames 12 --measure-frames 60 --label xess_flow_72frames --sr xess --sr-motion flow --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\studio_t5\\xess_flow_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "06ADB1D966522A48A935448CAB20D045CEDD1767E082AE1809F363A53B89E1F2",
+          "quality": {
+            "psnrDb": 39.06898775156239,
+            "ssimLuma": 0.9370184187228726,
+            "edgePsnrDb": 32.676653374622646,
+            "gradientEnergyRatio": 0.7416868951936684,
+            "overshootFraction": 0.0
+          },
+          "gpuMsP50": 4.3127,
+          "gpuFlowMs": 0.3396
+        },
+        {
+          "id": "fsr1_easu_only",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.4876,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": false,
+            "sharpnessStops": 0.0,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4872,
+              "min": 0.4829,
+              "max": 1.0986
+            },
+            "rcasMs": {
+              "p50": 0.0003,
+              "min": 0.0003,
+              "max": 0.0004
+            },
+            "totalMs": {
+              "p50": 0.4876,
+              "p95": 0.4882,
+              "min": 0.4832,
+              "max": 1.099
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 40.10813932861404,
+            "ssimLuma": 0.9395850062722276,
+            "edgePsnrDb": 35.55353576889004,
+            "gradientEnergyRatio": 0.7307183670540847,
+            "overshootFraction": 1.8110683806295854e-06
+          }
+        },
+        {
+          "id": "fsr1_easu_rcas_default",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.6175,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu+rcas",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": true,
+            "sharpnessStops": 1.6,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4885,
+              "min": 0.4875,
+              "max": 1.4004
+            },
+            "rcasMs": {
+              "p50": 0.129,
+              "min": 0.1286,
+              "max": 0.8226
+            },
+            "totalMs": {
+              "p50": 0.6175,
+              "p95": 0.694,
+              "min": 0.6161,
+              "max": 1.5301
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 40.077418653308534,
+            "ssimLuma": 0.9400744449663537,
+            "edgePsnrDb": 35.48827431025424,
+            "gradientEnergyRatio": 0.7458906731846386,
+            "overshootFraction": 1.545445018137246e-05
+          }
+        },
+        {
+          "id": "fsr1_easu_rcas_strong",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.6179,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu+rcas",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": true,
+            "sharpnessStops": 0.5,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4887,
+              "min": 0.4845,
+              "max": 1.1099
+            },
+            "rcasMs": {
+              "p50": 0.1293,
+              "min": 0.1286,
+              "max": 0.7294
+            },
+            "totalMs": {
+              "p50": 0.6179,
+              "p95": 0.6945,
+              "min": 0.6135,
+              "max": 1.2497
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 39.95331786022333,
+            "ssimLuma": 0.9403828373930229,
+            "edgePsnrDb": 35.16877249769418,
+            "gradientEnergyRatio": 0.7862343577502234,
+            "overshootFraction": 0.00011132033646269851
+          }
+        }
+      ]
+    },
+    {
+      "id": "synth_native_4k",
+      "description": "Synthetic native composite (foliage, gradients, crisp HUD), frame 0",
+      "truthSha256": "6b468c8fe8b3791b594e6c55120a4836e014fa3a73576d24c32463d11789b7f4",
+      "lowSha256": "d0c727df9398eb7cb0eb4aa53e008decd5b133cdfab507bc2dbbf2f1d740ca36",
+      "methods": [
+        {
+          "id": "cpu_bilinear",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 28.799441167271482,
+            "ssimLuma": 0.8252065872866114,
+            "edgePsnrDb": 22.24441359402043,
+            "gradientEnergyRatio": 0.5557753431151924,
+            "overshootFraction": 0.0010685303445714554
+          }
+        },
+        {
+          "id": "cpu_bicubic",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 29.19837655231405,
+            "ssimLuma": 0.8645081605485345,
+            "edgePsnrDb": 22.53377873749556,
+            "gradientEnergyRatio": 0.6805864622397054,
+            "overshootFraction": 0.001218486806487585
+          }
+        },
+        {
+          "id": "cpu_lanczos",
+          "kind": "CPU control (ffmpeg swscale)",
+          "quality": {
+            "psnrDb": 29.311777327190637,
+            "ssimLuma": 0.8766925489590507,
+            "edgePsnrDb": 22.64805293322848,
+            "gradientEnergyRatio": 0.7241635054183422,
+            "overshootFraction": 0.0018294205402199651
+          }
+        },
+        {
+          "id": "nis_sharp25_default",
+          "kind": "existing spatial (NIS)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\nis_sharp25_default.json --warmup-frames 12 --measure-frames 60 --label nis_sharp25_default --sr nis --nis-sharpness 25 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\nis_sharp25_default.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "CFC15BBA21166FD5BDE8E4DBCF341E0468E05D6E7408F434393F73473DB40BF4",
+          "quality": {
+            "psnrDb": 28.881228522710735,
+            "ssimLuma": 0.8826742086268274,
+            "edgePsnrDb": 22.383573169783762,
+            "gradientEnergyRatio": 0.9144230389350628,
+            "overshootFraction": 0.01037343747057014
+          },
+          "gpuMsP50": 0.5013,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "nis_sharp0",
+          "kind": "existing spatial (NIS)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\nis_sharp0.json --warmup-frames 12 --measure-frames 60 --label nis_sharp0 --sr nis --nis-sharpness 0 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\nis_sharp0.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "D38A66D7F2A371C0A6242878C0C73DA6D8F0B5C5AA0F6524872424967B6C9B54",
+          "quality": {
+            "psnrDb": 29.189094855506962,
+            "ssimLuma": 0.857553318018692,
+            "edgePsnrDb": 22.600644971865357,
+            "gradientEnergyRatio": 0.6631251389541968,
+            "overshootFraction": 0.001244445453276609
+          }
+        },
+        {
+          "id": "amf_hq_scaler",
+          "kind": "AMF HQ scaler",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\amf_hq_scaler.json --warmup-frames 12 --measure-frames 60 --label amf_hq_scaler --sr amf10 --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\amf_hq_scaler.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "FDF4C2832AB01BBF3C9907685D2CD07444CA317A574B712842E15F9E414F519B",
+          "quality": {
+            "psnrDb": 28.964101613392113,
+            "ssimLuma": 0.8694875920781087,
+            "edgePsnrDb": 22.26868010999343,
+            "gradientEnergyRatio": 0.7542287393300606,
+            "overshootFraction": 0.0020778991220423444
+          },
+          "gpuMsP50": 1.7058,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "fsr31_zeromotion_1frame",
+          "kind": "FSR 3.1 temporal (no history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\fsr31_zeromotion_1frame.json --warmup-frames 0 --measure-frames 1 --label fsr31_zeromotion_1frame --sr fsr31 --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\fsr31_zeromotion_1frame.raw",
+          "exitCode": 1,
+          "benchPassed": false,
+          "outputSha256": "51BAF7BAE72ECDC3420E1CFC0B80884989A3B308FE1A6DAE8918EB64B9781E4B",
+          "quality": {
+            "psnrDb": 28.57087526025607,
+            "ssimLuma": 0.8176802151053015,
+            "edgePsnrDb": 21.93177343443642,
+            "gradientEnergyRatio": 0.5424801668302485,
+            "overshootFraction": 0.0016256149784531159
+          }
+        },
+        {
+          "id": "fsr31_zeromotion_72frames",
+          "kind": "FSR 3.1 temporal (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\fsr31_zeromotion_72frames.json --warmup-frames 12 --measure-frames 60 --label fsr31_zeromotion_72frames --sr fsr31 --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\fsr31_zeromotion_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "52D672ACF15EC051897AD8EAA1F1C62C015E06CE03E2A1B85E7FE346506FDD13",
+          "quality": {
+            "psnrDb": 28.49534792659226,
+            "ssimLuma": 0.8258227161757508,
+            "edgePsnrDb": 21.951418277323164,
+            "gradientEnergyRatio": 0.6362977799089468,
+            "overshootFraction": 0.0018564658280373668
+          },
+          "gpuMsP50": 1.8434,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "fsr31_flow_72frames",
+          "kind": "FSR 3.1 temporal + AMD flow (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\fsr31_flow_72frames.json --warmup-frames 12 --measure-frames 60 --label fsr31_flow_72frames --sr fsr31 --sr-motion flow --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\fsr31_flow_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "52D672ACF15EC051897AD8EAA1F1C62C015E06CE03E2A1B85E7FE346506FDD13",
+          "quality": {
+            "psnrDb": 28.49534792659226,
+            "ssimLuma": 0.8258227161757508,
+            "edgePsnrDb": 21.951418277323164,
+            "gradientEnergyRatio": 0.6362977799089468,
+            "overshootFraction": 0.0018564658280373668
+          },
+          "gpuMsP50": 1.8259,
+          "gpuFlowMs": 0.3386
+        },
+        {
+          "id": "xess_zeromotion_1frame",
+          "kind": "XeSS SR temporal (no history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\xess_zeromotion_1frame.json --warmup-frames 0 --measure-frames 1 --label xess_zeromotion_1frame --sr xess --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\xess_zeromotion_1frame.raw",
+          "exitCode": 1,
+          "benchPassed": false,
+          "outputSha256": "46E1A794088F733B86D3CD75FDC0A732DAB18A8A8A9BB39BAE6FC5513A2CC1B2",
+          "quality": {
+            "psnrDb": 28.960022008335436,
+            "ssimLuma": 0.8433631633623209,
+            "edgePsnrDb": 22.497721585736777,
+            "gradientEnergyRatio": 0.6378585599271203,
+            "overshootFraction": 0.00117043312545488
+          }
+        },
+        {
+          "id": "xess_zeromotion_72frames",
+          "kind": "XeSS SR temporal (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\xess_zeromotion_72frames.json --warmup-frames 12 --measure-frames 60 --label xess_zeromotion_72frames --sr xess --sr-motion zero --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\xess_zeromotion_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "5473270C61235EC0B92231C897E0EB9A5870E51738F75793BE85BF6F94BAF3C2",
+          "quality": {
+            "psnrDb": 28.892979722288906,
+            "ssimLuma": 0.8508176593681143,
+            "edgePsnrDb": 22.39463583698398,
+            "gradientEnergyRatio": 0.7043585332014349,
+            "overshootFraction": 0.0012731810715825985
+          },
+          "gpuMsP50": 4.0679,
+          "gpuFlowMs": 0.0
+        },
+        {
+          "id": "xess_flow_72frames",
+          "kind": "XeSS SR temporal + AMD flow (static history)",
+          "command": "<repo>\\out\\build\\m0-rx6700xt\\veyra_amd_offline_bench.exe --bench --input <repo>\\out\\m2-sr-feasibility\\clips\\synth_native_4k_low_1080p.mkv --json-out <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\xess_flow_72frames.json --warmup-frames 12 --measure-frames 60 --label xess_flow_72frames --sr xess --sr-motion flow --dump-real <repo>\\out\\m2-sr-feasibility\\runs\\synth_native_4k\\xess_flow_72frames.raw",
+          "exitCode": 0,
+          "benchPassed": true,
+          "outputSha256": "5473270C61235EC0B92231C897E0EB9A5870E51738F75793BE85BF6F94BAF3C2",
+          "quality": {
+            "psnrDb": 28.892979722288906,
+            "ssimLuma": 0.8508176593681143,
+            "edgePsnrDb": 22.39463583698398,
+            "gradientEnergyRatio": 0.7043585332014349,
+            "overshootFraction": 0.0012731810715825985
+          },
+          "gpuMsP50": 4.3127,
+          "gpuFlowMs": 0.3396
+        },
+        {
+          "id": "fsr1_easu_only",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.4896,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": false,
+            "sharpnessStops": 0.0,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4893,
+              "min": 0.4885,
+              "max": 1.1081
+            },
+            "rcasMs": {
+              "p50": 0.0003,
+              "min": 0.0003,
+              "max": 0.0004
+            },
+            "totalMs": {
+              "p50": 0.4896,
+              "p95": 0.4903,
+              "min": 0.4888,
+              "max": 1.1085
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 29.054230148780093,
+            "ssimLuma": 0.852316677047831,
+            "edgePsnrDb": 22.44097003284414,
+            "gradientEnergyRatio": 0.6513357032689774,
+            "overshootFraction": 0.0006234904745047453
+          }
+        },
+        {
+          "id": "fsr1_easu_rcas_default",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.6207,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu+rcas",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": true,
+            "sharpnessStops": 1.6,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4908,
+              "min": 0.4861,
+              "max": 1.1365
+            },
+            "rcasMs": {
+              "p50": 0.1299,
+              "min": 0.1291,
+              "max": 1.0539
+            },
+            "totalMs": {
+              "p50": 0.6207,
+              "p95": 0.7083,
+              "min": 0.616,
+              "max": 1.5443
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 29.04951272246674,
+            "ssimLuma": 0.8591231195599961,
+            "edgePsnrDb": 22.39474869451394,
+            "gradientEnergyRatio": 0.6818940841727393,
+            "overshootFraction": 0.0008199310248570343
+          }
+        },
+        {
+          "id": "fsr1_easu_rcas_strong",
+          "kind": "isolated prototype (FSR 1 compute)",
+          "gpuMsP50": 0.6208,
+          "protoJson": {
+            "tool": "veyra_amd_sr_feasibility",
+            "backend": "fsr1-easu+rcas",
+            "adapter": "AMD Radeon RX 6700 XT",
+            "vendorId": 4098,
+            "deviceId": 29663,
+            "in": [
+              1920,
+              1080
+            ],
+            "out": [
+              3840,
+              2160
+            ],
+            "rcas": true,
+            "sharpnessStops": 0.5,
+            "iterations": 200,
+            "easuMs": {
+              "p50": 0.4909,
+              "min": 0.4894,
+              "max": 0.6927
+            },
+            "rcasMs": {
+              "p50": 0.1299,
+              "min": 0.1291,
+              "max": 0.7596
+            },
+            "totalMs": {
+              "p50": 0.6208,
+              "p95": 0.7081,
+              "min": 0.6186,
+              "max": 1.308
+            },
+            "physicalDisplayValidated": false
+          },
+          "quality": {
+            "psnrDb": 28.95380450482076,
+            "ssimLuma": 0.868820339959928,
+            "edgePsnrDb": 22.232947291097382,
+            "gradientEnergyRatio": 0.7527327981482587,
+            "overshootFraction": 0.001637930243441397
+          }
+        }
+      ]
+    }
+  ],
+  "gates": [
+    {
+      "id": "fsr31 provider",
+      "result": "provider `3.1.5`"
+    },
+    {
+      "id": "fsr4 (FSR 4 ML) explicit request",
+      "result": "exit 1 (nonzero = fail-closed, no silent fallback)"
+    },
+    {
+      "id": "xess sr (Intel libxess.dll, user-supplied)",
+      "result": "staged in the isolated build dir only, sha256 251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7; see xess_* rows"
+    },
+    {
+      "id": "dlss / rtx video sr / ngx",
+      "result": "NVIDIA-only by construction (`videoSrRunsOn`, `ngxVideoSr` vendor gates); not runnable on 0x1002"
+    }
+  ],
+  "limits": [
+    "Still content: temporal backends (FSR 3.1) see a perfectly static scene with ideal history, which flatters them; the 1-frame row has no history.",
+    "Two real 4K frames and (when supplied) one synthetic frame; one 2x ratio (1080p to 4K); SDR 8-bit only; no HDR10 result.",
+    "Scores are full-reference against the downscale's own source, a best case for any spatial method; they are not a perceptual study.",
+    "Offline D3D12 compute on RX 6700 XT only. No physical display, no live PS5/capture session, no scanout or latency claim."
+  ]
+}

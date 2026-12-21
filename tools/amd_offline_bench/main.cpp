@@ -671,6 +671,7 @@ int runBench(int argc, wchar_t** argv) {
     std::wstring inputPath;
     std::wstring jsonOutPath;
     std::wstring logFilePath;
+    std::wstring dumpRealPath;
     std::string runLabel = "rx6700xt-m0";
     uint32_t requiredVendor = 0x1002u;
     uint64_t requiredLuid = 0;
@@ -718,6 +719,7 @@ int runBench(int argc, wchar_t** argv) {
         if (arg == L"--input") inputPath = nextW();
         else if (arg == L"--json-out") jsonOutPath = nextW();
         else if (arg == L"--log-file") logFilePath = nextW();
+        else if (arg == L"--dump-real") dumpRealPath = nextW();
         else if (arg == L"--label") runLabel = nextU();
         else if (arg == L"--vendor") requiredVendor = static_cast<uint32_t>(std::wcstoul(nextW().c_str(), nullptr, 0));
         else if (arg == L"--any-vendor") requiredVendor = 0;
@@ -746,6 +748,9 @@ int runBench(int argc, wchar_t** argv) {
                 srRequested = true;
                 videoSrQuality = engine::kVideoSrFsr;
                 fsrSrVersion = engine::FsrSrVersion::Fsr4;
+            } else if (srMode == "xess") {
+                srRequested = true;
+                videoSrQuality = engine::kVideoSrXess;
             } else if (srMode == "amf10") {
                 srRequested = true;
                 videoSrQuality = engine::kVideoSrAmf10;
@@ -860,7 +865,7 @@ int runBench(int argc, wchar_t** argv) {
     }
 
     if (inputPath.empty() || measureFrames == 0) {
-        std::fwprintf(stderr, L"usage: veyra_amd_offline_bench --bench --input <video> [--json-out <file>] [--warmup-frames 12] [--measure-frames 60] [--sr off|fsr31|amf10|nis] [--fg off|vfg-med|vfg-high|fsr31|amf-frc] [--fg-mult 2|3]\n");
+        std::fwprintf(stderr, L"usage: veyra_amd_offline_bench --bench --input <video> [--json-out <file>] [--warmup-frames 12] [--measure-frames 60] [--sr off|fsr31|fsr-auto|fsr4|xess|amf10|nis] [--dump-real <raw>] [--fg off|vfg-med|vfg-high|fsr31|amf-frc] [--fg-mult 2|3]\n");
         return 2;
     }
 
@@ -1361,6 +1366,20 @@ int runBench(int argc, wchar_t** argv) {
         work.realLumaMeanNorm = realRb.lumaMeanNorm;
         work.realLumaMinNorm = realRb.lumaMinNorm;
         work.realLumaMaxNorm = realRb.lumaMaxNorm;
+
+        if (!dumpRealPath.empty()) {
+            // Post-run only (outside the timed window): raw tightly packed texels for offline quality scoring.
+            std::ofstream rawOut{std::filesystem::path(dumpRealPath), std::ios::binary | std::ios::trunc};
+            rawOut.write(reinterpret_cast<const char*>(realRb.rawBytes.data()),
+                         static_cast<std::streamsize>(realRb.rawBytes.size()));
+            const bool dumped = rawOut.good();
+            rawOut.close();
+            std::ofstream metaOut{std::filesystem::path(dumpRealPath + L".meta.json"), std::ios::trunc};
+            metaOut << "{\"width\":" << realRb.width << ",\"height\":" << realRb.height
+                    << ",\"format\":\"" << dxgiFormatName(realRb.format) << "\",\"bytes\":"
+                    << realRb.rawBytes.size() << ",\"sha256\":\"" << realRb.sha256 << "\"}\n";
+            if (!dumped) std::fprintf(stderr, "[bench] --dump-real write failed\n");
+        }
 
         if (verifyGenLease && verifyGenLease->texture) {
             auto* gTex = verifyGenLease->texture.Get();
