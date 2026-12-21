@@ -877,6 +877,10 @@ bool requiresGraphRebuild(const EnhancementSettings& savedPrevious, const Enhanc
     if (previous.srPrescale != next.srPrescale || previous.srOutput != next.srOutput) return true;
     // Smart SR adds the detection probe and the descale resources.
     if (previous.smartSr != next.smartSr) return true;
+    // The M3/M4 stages allocate their textures and passes only while they run (EnhanceGraph::createResources).
+    if (previous.contentAwareDescale != next.contentAwareDescale ||
+        previous.compressionRestoreRuns() != next.compressionRestoreRuns() ||
+        previous.hdrDetailRestoreRuns() != next.hdrDetailRestoreRuns()) return true;
     if(previous.dualSrEnabled!=next.dualSrEnabled||previous.dualSrTarget!=next.dualSrTarget||previous.dualSrQuality!=next.dualSrQuality)return true;
     // A different DLSS SR model (render preset) needs a new SR feature.
     if (previous.dlssSrModel != next.dlssSrModel) return true;

@@ -2138,6 +2138,64 @@ static void testSmartSr(){
         check(!m4On.sameVideoConfiguration(m4Off),
               "M4: toggling hdrDetailRestore triggers graph rebuild");
 
+        // M6: the opt-in stages own textures and passes only while they run, so the settings
+        // transaction has to rebuild the graph when one starts or stops; EnhanceGraph::applySettings
+        // refuses such a change in place and the controller would roll the whole request back.
+        EnhancementSettings m6Base = amdM3;
+        m6Base.sr = true;
+        m6Base.contentAwareDescale = false;
+        m6Base.compressionRestore = false;
+        m6Base.hdrDetailRestore = false;
+        auto m6Toggle = [&](auto&& edit) { auto on = m6Base; edit(on); return requiresGraphRebuild(m6Base, on); };
+        check(m6Toggle([](EnhancementSettings& s) { s.contentAwareDescale = true; }),
+              "M6: starting content-aware descale rebuilds the graph");
+        check(m6Toggle([](EnhancementSettings& s) { s.compressionRestore = true; }),
+              "M6: starting compression restoration rebuilds the graph");
+        check(m6Toggle([](EnhancementSettings& s) { s.hdrDetailRestore = true; }),
+              "M6: starting HDR detail restoration rebuilds the graph");
+        auto m6On = m6Base;
+        m6On.compressionRestore = true;
+        m6On.hdrDetailRestore = true;
+        auto m6Adjust = m6On;
+        m6Adjust.compressionRestoreStrength = 0.8f;
+        m6Adjust.hdrDetailRestoreStrength = 0.8f;
+        check(!requiresGraphRebuild(m6On, m6Adjust),
+              "M6: a strength change while the stage runs stays a live update");
+        auto m6Zero = m6On;
+        m6Zero.compressionRestoreStrength = 0.0f;
+        check(requiresGraphRebuild(m6On, m6Zero) && requiresGraphRebuild(m6Zero, m6On),
+              "M6: strength zero removes compression restoration from the graph and back rebuilds it");
+        m6Zero = m6On;
+        m6Zero.hdrDetailRestoreStrength = 0.0f;
+        check(requiresGraphRebuild(m6On, m6Zero) && requiresGraphRebuild(m6Zero, m6On),
+              "M6: strength zero removes HDR detail restoration from the graph and back rebuilds it");
+
+        // The description, the rebuild decision and EnhanceGraph::applySettings share one definition of
+        // "the stage runs", so an enabled stage at strength zero never reads as a pending change.
+        pipeline::EnhanceGraphDesc dZero;
+        describeStages(r, m6Zero, dZero);
+        check(m6Zero.hdrDetailRestore && !m6Zero.hdrDetailRestoreRuns() && !dZero.hdrDetailRestore &&
+              dZero.hdrDetailRestore == m6Zero.hdrDetailRestoreRuns(),
+              "M6: an enabled HDR detail stage at strength zero is absent from the description");
+        auto m6Still = r;
+        m6Still.stillImage = true;
+        pipeline::EnhanceGraphDesc dStill;
+        describeStages(m6Still, m6On, dStill);
+        check(m6On.compressionRestoreRuns(false) && !m6On.compressionRestoreRuns(true) &&
+              dStill.compressionRestore == m6On.compressionRestoreRuns(true),
+              "M6: compression restoration skips still images in the description and the predicate alike");
+        auto m6Ngx = m6Base;
+        m6Ngx.videoSrQuality = kDefaultVideoSrQuality;
+        m6Ngx.contentAwareDescale = true;
+        pipeline::EnhanceGraphDesc dNgx;
+        describeStages(r, m6Ngx, dNgx);
+        check(dNgx.contentAwareDescaleRequested && !dNgx.contentAwareDescale,
+              "M6: a descale request the SR backend cannot serve is remembered as requested, not as running");
+        pipeline::EnhanceGraphDesc dOff;
+        describeStages(r, m6Base, dOff);
+        check(!dOff.contentAwareDescaleRequested && !dOff.compressionRestore && !dOff.hdrDetailRestore,
+              "M6: every research stage is off in the default description");
+
         using veyra::pipeline::HdrDetailPixel;
         using namespace veyra::pipeline::hdr_detail;
 

@@ -6876,8 +6876,9 @@ uint64_t EnhanceGraph::failedNgxResult() const {
 
 bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const EnhanceGraphDesc* planned){
     if(!s.validate().empty()||s.videoDenoiseEnabled!=desc_.videoDenoiseEnabled||
-       s.contentAwareDescale!=desc_.contentAwareDescale||s.compressionRestore!=desc_.compressionRestore||
-       s.hdrDetailRestore!=desc_.hdrDetailRestore)return false;
+       s.contentAwareDescale!=desc_.contentAwareDescaleRequested||
+       s.compressionRestoreRuns(desc_.stillImage)!=desc_.compressionRestore||
+       s.hdrDetailRestoreRuns()!=desc_.hdrDetailRestore)return false;
     const bool amdAdapter=context_.adapter().vendorId==0x1002;
     const bool nextAmdObject=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdObjectFlow(amdAdapter);
     const bool nextAmdPlane=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdPlaneFlow(amdAdapter);
@@ -7057,6 +7058,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     desc_.vsrStrength=float(s.vsrStrength)*0.01f;
     desc_.nisSharpness=float(s.nisSharpness)*0.01f;
     desc_.hdrDetailRestoreStrength=desc_.hdrDetailRestore?std::clamp(s.hdrDetailRestoreStrength,0.0f,1.0f):0.0f;
+    desc_.compressionRestoreStrength=desc_.compressionRestore?std::clamp(s.compressionRestoreStrength,0.0f,1.0f):0.0f;
     for(auto& nis:nisSr_)if(nis)nis->setSharpness(desc_.nisSharpness);
     desc_.beauty=nextNr.beauty;desc_.beautyDetection=nextNr.beautyDetection;
     for(size_t i=0;i<beautyPasses_.size();++i)if(beautyPasses_[i])beautyPasses_[i]->refresh(desc_.beauty[i]);

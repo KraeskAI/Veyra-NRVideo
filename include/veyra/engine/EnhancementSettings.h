@@ -563,6 +563,10 @@ struct EnhancementSettings {
     // guards. Off by default.
     bool hdrDetailRestore=false;
     float hdrDetailRestoreStrength=0.5f;
+    // The stage exists in the graph only while it can change a pixel: a zero strength
+    // adds neither texture nor pass, and compression restoration skips still images.
+    bool compressionRestoreRuns(bool stillImage=false)const{return compressionRestore&&compressionRestoreStrength>0.0f&&!stillImage;}
+    bool hdrDetailRestoreRuns()const{return hdrDetailRestore&&hdrDetailRestoreStrength>0.0f;}
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
@@ -890,8 +894,10 @@ struct EnhancementSettings {
         video.fsrSrSharpness=target.fsrSrSharpness;
         video.vsrStrength=target.vsrStrength;
         video.nisSharpness=target.nisSharpness;
-        if(video.hdrDetailRestore&&target.hdrDetailRestore)
+        if(video.hdrDetailRestoreRuns()&&target.hdrDetailRestoreRuns())
             video.hdrDetailRestoreStrength=target.hdrDetailRestoreStrength;
+        if(video.compressionRestoreRuns()&&target.compressionRestoreRuns())
+            video.compressionRestoreStrength=target.compressionRestoreStrength;
         if((video.nrHoldStrength>0.0f)==(target.nrHoldStrength>0.0f)){
             video.nrHoldStrength=target.nrHoldStrength;
             video.nrHoldTolerance=target.nrHoldTolerance;

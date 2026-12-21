@@ -174,6 +174,70 @@ void QmlPlayerBridge::setSmartSr(bool enabled) {
     s.smartSr = enabled;
     if (impl_->commit(s)) emit settingsChanged();
 }
+namespace {
+// AMD research stages. The preference keys are shared with the restore at start-up (QmlPlayerBridge.cpp).
+bool fsrOrNisSr(const engine::EnhancementSettings& s) {
+    return s.sr && (s.videoSrQuality == engine::kVideoSrFsr || s.videoSrQuality == engine::kVideoSrNis);
+}
+float percentToUnit(int percent) { return float(std::clamp(percent, 0, 100)) * 0.01f; }
+int unitToPercent(float unit) { return int(std::lround(std::clamp(unit, 0.0f, 1.0f) * 100.0f)); }
+}
+// Every research switch commits through the same engine validation as a normal setting and is
+// remembered only after the engine accepted it, so a refused change never reaches the preferences.
+bool QmlPlayerBridge::commitResearchSetting(engine::EnhancementSettings s, const char* key, const QVariant& value) {
+    if (!impl_->commit(std::move(s))) {
+        veyra::log::warn("ui-research", std::string("engine refused research setting ") + key);
+        return false;
+    }
+    impl_->prefs[QLatin1String(key)] = value;
+    if (!impl_->savePrefs()) veyra::log::warn("ui-prefs", std::string("research setting not saved: ") + key);
+    emit settingsChanged();
+    return true;
+}
+bool QmlPlayerBridge::contentAwareDescale() const { return settings().contentAwareDescale; }
+// Content-aware inverse scaling serves the spatial SR paths (FSR 3.1, NIS); NGX Smart SR has its own switch.
+void QmlPlayerBridge::setContentAwareDescale(bool enabled) {
+    auto s = settings();
+    if (s.contentAwareDescale == enabled) return;
+    if (enabled && !fsrOrNisSr(s)) {
+        veyra::log::warn("ui-research", "content-aware descale needs FSR or NIS super resolution");
+        return;
+    }
+    s.contentAwareDescale = enabled;
+    commitResearchSetting(std::move(s), "researchContentAwareDescale", enabled);
+}
+bool QmlPlayerBridge::compressionRestore() const { return settings().compressionRestore; }
+void QmlPlayerBridge::setCompressionRestore(bool enabled) {
+    auto s = settings();
+    if (s.compressionRestore == enabled) return;
+    s.compressionRestore = enabled;
+    commitResearchSetting(std::move(s), "researchCompressionRestore", enabled);
+}
+int QmlPlayerBridge::compressionRestoreStrength() const { return unitToPercent(settings().compressionRestoreStrength); }
+void QmlPlayerBridge::setCompressionRestoreStrength(int percent) {
+    if (percent < 0 || percent > 100) return;
+    auto s = settings();
+    const float unit = percentToUnit(percent);
+    if (s.compressionRestoreStrength == unit) return;
+    s.compressionRestoreStrength = unit;
+    commitResearchSetting(std::move(s), "researchCompressionRestoreStrength", percent);
+}
+bool QmlPlayerBridge::hdrDetailRestore() const { return settings().hdrDetailRestore; }
+void QmlPlayerBridge::setHdrDetailRestore(bool enabled) {
+    auto s = settings();
+    if (s.hdrDetailRestore == enabled) return;
+    s.hdrDetailRestore = enabled;
+    commitResearchSetting(std::move(s), "researchHdrDetailRestore", enabled);
+}
+int QmlPlayerBridge::hdrDetailRestoreStrength() const { return unitToPercent(settings().hdrDetailRestoreStrength); }
+void QmlPlayerBridge::setHdrDetailRestoreStrength(int percent) {
+    if (percent < 0 || percent > 100) return;
+    auto s = settings();
+    const float unit = percentToUnit(percent);
+    if (s.hdrDetailRestoreStrength == unit) return;
+    s.hdrDetailRestoreStrength = unit;
+    commitResearchSetting(std::move(s), "researchHdrDetailRestoreStrength", percent);
+}
 void QmlPlayerBridge::enableSmartSrOneClick() {
     auto s = settings();
     const uint32_t tier = engine::rtxVideoSr(s.videoSrQuality) ? engine::videoSrTier(s.videoSrQuality) : engine::kDefaultVideoSrQuality;

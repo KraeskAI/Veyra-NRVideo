@@ -525,6 +525,13 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int srOutput READ srOutput WRITE setSrOutput NOTIFY settingsChanged)
     // Smart SR (EnhancementSettings::smartSr): render detection for one standard RTX Video SR pass.
     Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
+    // AMD research stages (docs/AMD_M6_EXPERIMENTAL_INTEGRATION_2026-12-21.md): every switch is off by default,
+    // is kept in the shell preferences and has no QML control in the standard build. Strengths are percentages.
+    Q_PROPERTY(bool contentAwareDescale READ contentAwareDescale WRITE setContentAwareDescale NOTIFY settingsChanged)
+    Q_PROPERTY(bool compressionRestore READ compressionRestore WRITE setCompressionRestore NOTIFY settingsChanged)
+    Q_PROPERTY(int compressionRestoreStrength READ compressionRestoreStrength WRITE setCompressionRestoreStrength NOTIFY settingsChanged)
+    Q_PROPERTY(bool hdrDetailRestore READ hdrDetailRestore WRITE setHdrDetailRestore NOTIFY settingsChanged)
+    Q_PROPERTY(int hdrDetailRestoreStrength READ hdrDetailRestoreStrength WRITE setHdrDetailRestoreStrength NOTIFY settingsChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -1353,6 +1360,16 @@ public:
     void setSrOutput(int value);
     bool smartSr() const;
     void setSmartSr(bool enabled);
+    bool contentAwareDescale() const;
+    void setContentAwareDescale(bool enabled);
+    bool compressionRestore() const;
+    void setCompressionRestore(bool enabled);
+    int compressionRestoreStrength() const;
+    void setCompressionRestoreStrength(int percent);
+    bool hdrDetailRestore() const;
+    void setHdrDetailRestore(bool enabled);
+    int hdrDetailRestoreStrength() const;
+    void setHdrDetailRestoreStrength(int percent);
     Q_INVOKABLE void enableSmartSrOneClick();
     Q_INVOKABLE void enableDeblurSrOneClick();
     bool protectionEnabled() const;
@@ -1933,6 +1950,7 @@ signals:
 private:
     // Structural change: every chain-derived property notifies.
     void emitChainChanged();
+    bool commitResearchSetting(engine::EnhancementSettings settings, const char* key, const QVariant& value);
     // Value edit of one group; a change of the chain's validity notifies everything.
     void emitParameterChanged(void (QmlPlayerBridge::*group)(), bool wasValid);
     void logShortcuts();

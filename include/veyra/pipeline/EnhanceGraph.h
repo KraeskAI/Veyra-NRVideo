@@ -175,6 +175,9 @@ struct EnhanceGraphDesc {
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
     // M3 opt-in: content-aware inverse scaling (non-NGX SR) and compression restoration.
     bool contentAwareDescale=false,compressionRestore=false;
+    // What the settings asked for, before the plan gated it (SR backend, blocked probe, export):
+    // applySettings compares this, because the gated flag above is false for a request that is on.
+    bool contentAwareDescaleRequested=false;
     float compressionRestoreStrength=0.5f;
     // M4 opt-in: HDR-aware perceptual detail restoration (preserves PQ/SDR transfer & HUD).
     bool hdrDetailRestore=false;

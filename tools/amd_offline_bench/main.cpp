@@ -667,6 +667,44 @@ struct PreloadedClipGuard {
     }
 };
 
+// Live-settings contract of the opt-in restore stages (M6), measured on the built graph: an edit
+// that leaves the set of running stages alone must be applied in place, one that starts or stops a
+// stage must be refused so the controller rebuilds. Runs outside every timed window.
+int runApplySettingsCheck(pipeline::EnhanceGraph& graph, const engine::EnhancementSettings& built) {
+    struct Case { const char* name; engine::EnhancementSettings next; bool inPlace; };
+    std::vector<Case> cases;
+    const auto add = [&](const char* name, auto&& edit) {
+        auto next = built;
+        edit(next);
+        const bool inPlace = next.contentAwareDescale == built.contentAwareDescale &&
+            next.compressionRestoreRuns() == built.compressionRestoreRuns() &&
+            next.hdrDetailRestoreRuns() == built.hdrDetailRestoreRuns();
+        cases.push_back({name, next, inPlace});
+    };
+    add("identical", [](engine::EnhancementSettings&) {});
+    add("hdr_strength_0.9", [](engine::EnhancementSettings& e) { e.hdrDetailRestoreStrength = 0.9f; });
+    add("hdr_strength_0", [](engine::EnhancementSettings& e) { e.hdrDetailRestoreStrength = 0.0f; });
+    add("hdr_toggle", [](engine::EnhancementSettings& e) { e.hdrDetailRestore = !e.hdrDetailRestore; });
+    add("compression_strength_0.9", [](engine::EnhancementSettings& e) { e.compressionRestoreStrength = 0.9f; });
+    add("compression_strength_0", [](engine::EnhancementSettings& e) { e.compressionRestoreStrength = 0.0f; });
+    add("compression_toggle", [](engine::EnhancementSettings& e) { e.compressionRestore = !e.compressionRestore; });
+    add("descale_toggle", [](engine::EnhancementSettings& e) { e.contentAwareDescale = !e.contentAwareDescale; });
+    int mismatches = 0;
+    for (const auto& c : cases) {
+        const bool accepted = graph.applySettings(c.next);
+        const bool match = accepted == c.inPlace;
+        mismatches += match ? 0 : 1;
+        std::printf("applySettingsCheck case=%s accepted=%d expectedInPlace=%d %s\n",
+                    c.name, accepted ? 1 : 0, c.inPlace ? 1 : 0, match ? "ok" : "MISMATCH");
+    }
+    const bool restored = graph.applySettings(built);
+    std::printf("applySettingsCheck case=restore_built accepted=%d expectedInPlace=1 %s\n",
+                restored ? 1 : 0, restored ? "ok" : "MISMATCH");
+    mismatches += restored ? 0 : 1;
+    std::printf("applySettingsCheck mismatches=%d\n", mismatches);
+    return mismatches == 0 ? 0 : 7;
+}
+
 int runBench(int argc, wchar_t** argv) {
     std::wstring inputPath;
     std::wstring jsonOutPath;
@@ -716,6 +754,7 @@ int runBench(int argc, wchar_t** argv) {
     float compressionRestoreStrength = 0.5f;
     bool hdrDetailRestore = false;
     float hdrDetailRestoreStrength = 0.5f;
+    bool applySettingsCheck = false;
 
     for (int i = 2; i < argc; ++i) {
         const std::wstring arg = argv[i];
@@ -872,6 +911,8 @@ int runBench(int argc, wchar_t** argv) {
         } else if (arg == L"--compression-restore-strength") {
             compressionRestore = true;
             compressionRestoreStrength = static_cast<float>(std::wcstod(nextW().c_str(), nullptr));
+        } else if (arg == L"--apply-settings-check") {
+            applySettingsCheck = true;
         } else if (arg == L"--hdr-detail-restore") {
             hdrDetailRestore = true;
         } else if (arg == L"--hdr-detail-restore-strength") {
@@ -1069,6 +1110,15 @@ int runBench(int argc, wchar_t** argv) {
     const double graphInitMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - tInit0).count();
     graph.recordGpuTimings();
+
+    if (applySettingsCheck) {
+        const int checkResult = runApplySettingsCheck(graph, settings);
+        graph.shutdown();
+        source.close();
+        ring.shutdown();
+        ctx.shutdown();
+        return checkResult;
+    }
 
     {
         uint64_t b = 0, uLocal = 0, uNonLocal = 0;

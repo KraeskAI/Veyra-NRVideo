@@ -249,10 +249,11 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
     desc.contentAwareDescale=contentAwareDescale&&desc.enableSr;
+    desc.contentAwareDescaleRequested=settings.contentAwareDescale;
     desc.smartSrNativeCopy=(desc.smartSr||desc.contentAwareDescale)&&!plan.srApplied;
-    desc.compressionRestore=settings.compressionRestore&&settings.compressionRestoreStrength>0.0f&&!request.stillImage;
+    desc.compressionRestore=settings.compressionRestoreRuns(request.stillImage);
     desc.compressionRestoreStrength=desc.compressionRestore?std::clamp(settings.compressionRestoreStrength,0.0f,1.0f):0.0f;
-    desc.hdrDetailRestore=settings.hdrDetailRestore&&settings.hdrDetailRestoreStrength>0.0f;
+    desc.hdrDetailRestore=settings.hdrDetailRestoreRuns();
     desc.hdrDetailRestoreStrength=desc.hdrDetailRestore?std::clamp(settings.hdrDetailRestoreStrength,0.0f,1.0f):0.0f;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
     desc.nrSessionParking=!request.stillImage&&!request.exportJob;

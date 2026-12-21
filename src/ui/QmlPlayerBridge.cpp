@@ -321,6 +321,29 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         averaged.doviFollowAverage = true;
         commitHdrTuning(std::move(averaged));
     }
+    // AMD research stages stay off unless the preferences hold a switch from an earlier run;
+    // an engine refusal leaves them off and is logged.
+    {
+        auto research = settings();
+        bool changed = false;
+        const auto restoreFlag = [&](const char* key, bool& target) {
+            if (impl_->prefBool(key, false) && !target) { target = true; changed = true; }
+        };
+        const auto restoreStrength = [&](const char* key, float& target) {
+            if (!impl_->prefs.contains(QLatin1String(key))) return;
+            bool ok = false;
+            const int percent = impl_->prefs.value(QLatin1String(key)).toInt(&ok);
+            const float unit = float(percent) * 0.01f;
+            if (ok && percent >= 0 && percent <= 100 && target != unit) { target = unit; changed = true; }
+        };
+        restoreFlag("researchContentAwareDescale", research.contentAwareDescale);
+        restoreFlag("researchCompressionRestore", research.compressionRestore);
+        restoreFlag("researchHdrDetailRestore", research.hdrDetailRestore);
+        restoreStrength("researchCompressionRestoreStrength", research.compressionRestoreStrength);
+        restoreStrength("researchHdrDetailRestoreStrength", research.hdrDetailRestoreStrength);
+        if (changed && !impl_->commit(std::move(research)))
+            veyra::log::warn("ui-research", "stored research stage settings were not accepted by the engine");
+    }
     // Restore the last manual choices first. Only the checked groups of an
     // accepted startup preset may take precedence over them.
     {

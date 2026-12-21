@@ -3742,6 +3742,8 @@ void EngineController::run(HWND window,std::wstring path,PlayerOptions options,s
                        gd.flowWidth!=nextDesc.flowWidth||gd.flowHeight!=nextDesc.flowHeight||
                        gd.dualSr!=nextDesc.dualSr||gd.dualSrQuality!=nextDesc.dualSrQuality||gd.firstSrWidth!=nextDesc.firstSrWidth||gd.firstSrHeight!=nextDesc.firstSrHeight||
                        gd.smartSr!=nextDesc.smartSr||gd.smartSrNativeCopy!=nextDesc.smartSrNativeCopy||gd.smartSrBlocked!=nextDesc.smartSrBlocked||
+                       gd.contentAwareDescale!=nextDesc.contentAwareDescale||gd.contentAwareDescaleRequested!=nextDesc.contentAwareDescaleRequested||
+                       gd.compressionRestore!=nextDesc.compressionRestore||gd.hdrDetailRestore!=nextDesc.hdrDetailRestore||
                        gd.srInputWidth!=nextDesc.srInputWidth||gd.srInputHeight!=nextDesc.srInputHeight||
                        gd.srOutputWidth!=nextDesc.srOutputWidth||gd.srOutputHeight!=nextDesc.srOutputHeight)rebuild=true;
                     bool accepted=ring.drainQueue();out={};hasOutput=false;
