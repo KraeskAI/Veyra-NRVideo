@@ -710,6 +710,9 @@ int runBench(int argc, wchar_t** argv) {
     engine::AntiAliasSettings aaSettings{};
     bool denoiseEnabled = false;
     float denoiseStrength = 0.35f;
+    bool contentAwareDescale = false;
+    bool compressionRestore = false;
+    float compressionRestoreStrength = 0.5f;
 
     for (int i = 2; i < argc; ++i) {
         const std::wstring arg = argv[i];
@@ -858,6 +861,13 @@ int runBench(int argc, wchar_t** argv) {
         } else if (arg == L"--denoise") {
             denoiseEnabled = true;
             denoiseStrength = static_cast<float>(std::wcstod(nextW().c_str(), nullptr));
+        } else if (arg == L"--content-aware-descale") {
+            contentAwareDescale = true;
+        } else if (arg == L"--compression-restore") {
+            compressionRestore = true;
+        } else if (arg == L"--compression-restore-strength") {
+            compressionRestore = true;
+            compressionRestoreStrength = static_cast<float>(std::wcstod(nextW().c_str(), nullptr));
         } else {
             std::fwprintf(stderr, L"unknown argument: %ls\n", arg.c_str());
             return 2;
@@ -981,6 +991,9 @@ int runBench(int argc, wchar_t** argv) {
     settings.videoDenoiseEnabled = denoiseEnabled;
     settings.videoDenoise.luma = std::clamp(denoiseStrength, 0.0f, 1.0f);
     settings.videoDenoise.chroma = std::clamp(denoiseStrength * 1.5f, 0.0f, 1.0f);
+    settings.contentAwareDescale = contentAwareDescale;
+    settings.compressionRestore = compressionRestore;
+    settings.compressionRestoreStrength = std::clamp(compressionRestoreStrength, 0.0f, 1.0f);
     settings.hdrOutputMode = engine::HdrOutputMode::Hdr10;
 
     engine::StageRequest stages{};
@@ -990,7 +1003,7 @@ int runBench(int argc, wchar_t** argv) {
     stages.fgMultiplier = fgRequested ? fgMultiplier : 1u;
     stages.width = info.width;
     stages.height = info.height;
-    stages.exportJob = true;
+    stages.exportJob = !contentAwareDescale;
     stages.nvidiaAdapter = ctx.adapter().isNvidia;
     stages.amdAdapter = (ctx.adapter().vendorId == 0x1002u);
     stages.amdNr = false;
@@ -1586,6 +1599,23 @@ int runBench(int argc, wchar_t** argv) {
        << "    \"decodeSharePct\": " << std::format("{:.2f}", limiter.decodeSharePct) << ",\n"
        << "    \"submitSharePct\": " << std::format("{:.2f}", limiter.submitSharePct) << ",\n"
        << "    \"gpuWaitSharePct\": " << std::format("{:.2f}", limiter.gpuWaitSharePct) << "\n"
+       << "  },\n";
+    const auto smartExt = graph.smartSrExtent();
+    const auto& smartVerdict = graph.smartSrVerdict();
+    const auto& smartGrain = graph.smartSrGrainAnalysis();
+    js << "  \"contentAware\": {\n"
+       << "    \"descaleEnabled\": " << (gd.contentAwareDescale ? "true" : "false") << ",\n"
+       << "    \"descaleSettled\": " << (graph.smartSrSettled() ? "true" : "false") << ",\n"
+       << "    \"descaleWidth\": " << smartExt.width << ",\n"
+       << "    \"descaleHeight\": " << smartExt.height << ",\n"
+       << "    \"verdictFit\": " << smartVerdict.fit << ",\n"
+       << "    \"verdictKnee\": " << std::format("{:.3f}", smartVerdict.knee) << ",\n"
+       << "    \"verdictNotch\": " << std::format("{:.3f}", smartVerdict.notch) << ",\n"
+       << "    \"grainRegime\": " << uint32_t(smartGrain.regime) << ",\n"
+       << "    \"hfEnergyRatio\": " << std::format("{:.6f}", smartGrain.hfEnergyRatio) << ",\n"
+       << "    \"grainFloorEstimate\": " << std::format("{:.6f}", smartGrain.grainFloorEstimate) << ",\n"
+       << "    \"compressionRestoreEnabled\": " << (gd.compressionRestore ? "true" : "false") << ",\n"
+       << "    \"compressionRestoreStrength\": " << std::format("{:.3f}", gd.compressionRestoreStrength) << "\n"
        << "  },\n"
        << "  \"verification\": {\n"
        << "    \"verified\": " << (work.verified ? "true" : "false") << ",\n"

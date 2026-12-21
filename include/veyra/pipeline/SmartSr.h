@@ -246,6 +246,107 @@ inline SmartSrTarget smartSrVote(const SmartSrVerdict& v,SmartSrTarget current){
 inline uint32_t smartSrVotesNeeded(SmartSrTarget vote,SmartSrTarget current){
     return !vote.height&&current.height?kSmartSrOffStreak:kSmartSrProbeStreak;
 }
+// Grain-vs-scaling discrimination for content-aware inverse scaling (M3):
+// distinguishes prior-scaled content (even with moderate codec grain) from
+// native content carrying isotropic codec/film grain.
+enum class SmartSrContentRegime : uint32_t {
+    Unknown = 0,
+    NativeClean = 1,
+    PriorScaled = 2,
+    CodecGrain = 3,
+    PriorScaledWithGrain = 4
+};
+struct SmartSrGrainAnalysis {
+    SmartSrContentRegime regime = SmartSrContentRegime::Unknown;
+    double hfEnergyRatio = 0.0;        // isotropic 2D Laplacian energy / row energy
+    double grainFloorEstimate = 0.0;   // estimated isotropic grain floor across high candidates
+    double residualToGrainRatio = 0.0; // best candidate residual / max(hfEnergyRatio, 1e-7)
+    bool grainSuppressesDescale = false;
+};
+inline SmartSrGrainAnalysis smartSrAnalyzeGrain(const std::array<double,kSmartSrCandidates.size()>& errors,
+                                                double hfEnergyRatio,
+                                                const SmartSrVerdict& rawVerdict,
+                                                double aligned = std::numeric_limits<double>::quiet_NaN()){
+    SmartSrGrainAnalysis out;
+    if(!(hfEnergyRatio > 0.0) || !std::isfinite(hfEnergyRatio))return out;
+    out.hfEnergyRatio = hfEnergyRatio;
+    double minHighErr = std::numeric_limits<double>::infinity();
+    for(size_t i = kSmartSrCandidates.size(); i-- > 0; ){
+        if(std::isfinite(errors[i])){ minHighErr = std::min(minHighErr, errors[i]); break; }
+    }
+    if(std::isfinite(aligned) && aligned >= 0.0) minHighErr = std::min(minHighErr, aligned);
+    if(std::isfinite(minHighErr)) out.grainFloorEstimate = std::min(hfEnergyRatio, minHighErr);
+
+    double bestErr = std::numeric_limits<double>::infinity();
+    if(rawVerdict.fit > 0){
+        if(rawVerdict.scaler == SmartSrScaler::Aligned2x && std::isfinite(aligned)){
+            bestErr = aligned;
+        } else {
+            const auto it = std::find(kSmartSrCandidates.begin(), kSmartSrCandidates.end(), rawVerdict.fit);
+            if(it != kSmartSrCandidates.end()){
+                const size_t idx = size_t(it - kSmartSrCandidates.begin());
+                if(std::isfinite(errors[idx])) bestErr = errors[idx];
+            }
+        }
+    }
+    if(!std::isfinite(bestErr)) bestErr = minHighErr;
+    if(std::isfinite(bestErr)){
+        out.residualToGrainRatio = bestErr / std::max(hfEnergyRatio, 1e-7);
+    }
+
+    // Native + codec grain: high isotropic HF energy relative to row energy, and
+    // the best inverse-scaling candidate leaves most of that HF energy unexplained.
+    if(rawVerdict.spatial){
+        if(hfEnergyRatio >= 0.015 && out.residualToGrainRatio >= 0.45 && rawVerdict.notch < 2.8){
+            out.regime = SmartSrContentRegime::CodecGrain;
+            out.grainSuppressesDescale = true;
+            return out;
+        }
+        out.regime = hfEnergyRatio >= 0.008 ? SmartSrContentRegime::PriorScaledWithGrain : SmartSrContentRegime::PriorScaled;
+        return out;
+    }
+    out.regime = hfEnergyRatio >= 0.015 ? SmartSrContentRegime::CodecGrain : SmartSrContentRegime::NativeClean;
+    return out;
+}
+inline SmartSrVerdict smartSrDecideGrainAware(const std::array<double,kSmartSrCandidates.size()>& errors,
+                                              double hfEnergyRatio,
+                                              SmartSrGrainAnalysis& analysis,
+                                              double aligned = std::numeric_limits<double>::quiet_NaN(),
+                                              uint32_t alignedHeight = 0){
+    auto verdict = smartSrDecide(errors, aligned, alignedHeight);
+    analysis = smartSrAnalyzeGrain(errors, hfEnergyRatio, verdict, aligned);
+    if(analysis.grainSuppressesDescale){
+        verdict.height = 0;
+        verdict.spatial = false;
+        return verdict;
+    }
+    // If raw verdict missed a prior-scaled frame because moderate isotropic grain
+    // raised the residual floor uniformly across candidates, re-evaluate after
+    // subtracting the estimated isotropic grain floor.
+    if(!verdict.spatial && hfEnergyRatio >= 0.005 && analysis.grainFloorEstimate > 1e-4 && analysis.grainFloorEstimate < 0.03){
+        std::array<double,kSmartSrCandidates.size()> adjusted = errors;
+        const double floorSub = 0.85 * analysis.grainFloorEstimate;
+        for(double& e : adjusted){
+            if(std::isfinite(e)) e = std::max(1e-7, e - floorSub);
+        }
+        const double adjAligned = std::isfinite(aligned) ? std::max(1e-7, aligned - floorSub) : aligned;
+        const auto adj = smartSrDecide(adjusted, adjAligned, alignedHeight);
+        if(adj.spatial && adj.knee >= 4.0 && adj.notch >= 2.2){
+            // Confirm the raw residual at the chosen height is still well below
+            // the isotropic HF energy (prior scaling explains most of the HF).
+            const auto it = std::find(kSmartSrCandidates.begin(), kSmartSrCandidates.end(), adj.height);
+            const double rawAt = (adj.scaler == SmartSrScaler::Aligned2x && std::isfinite(aligned))
+                ? aligned
+                : (it != kSmartSrCandidates.end() ? errors[size_t(it - kSmartSrCandidates.begin())] : 1.0);
+            if(std::isfinite(rawAt) && rawAt < 0.85 * hfEnergyRatio){
+                analysis.regime = SmartSrContentRegime::PriorScaledWithGrain;
+                return adj;
+            }
+        }
+    }
+    return verdict;
+}
+
 // Source row probed for row r (both probe shaders use the same formula).
 inline uint32_t smartSrProbeRow(uint32_t r,uint32_t height){
     return height/10+uint32_t(uint64_t(r)*(height*8/10)/kSmartSrProbeRows);

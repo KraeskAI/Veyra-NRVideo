@@ -552,6 +552,12 @@ struct EnhancementSettings {
     // 4K output of a 1080p/1440p game), inverts that upscale and enlarges the
     // render instead. Native frames keep the ordinary SR. Off by default.
     bool smartSr=false;
+    // M3 opt-in: content-aware inverse scaling for non-NGX SR paths (e.g. FSR 3.1 / NIS)
+    // with grain-vs-scaling discrimination, and content-aware compression restoration
+    // (8x8/16x16 deblocking + edge deringing + grain preservation). Off by default.
+    bool contentAwareDescale=false;
+    bool compressionRestore=false;
+    float compressionRestoreStrength=0.5f;
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
@@ -740,6 +746,8 @@ struct EnhancementSettings {
         if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||nativeDeblur)active.srOutput=defaults.srOutput;
         // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
+        if(!sr||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.contentAwareDescale=defaults.contentAwareDescale;
+        if(!compressionRestore)active.compressionRestoreStrength=defaults.compressionRestoreStrength;
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
@@ -992,6 +1000,7 @@ struct EnhancementSettings {
         if(fsrSrSharpness>100)return "invalid FSR sharpness";
         if(vsrStrength>100)return "invalid VSR strength";
         if(nisSharpness>100)return "invalid NIS sharpness";
+        if(!range(compressionRestoreStrength,1.0f))return "compression restore strength out of range";
         if(!pipeline::validSrTarget(srTarget))return "invalid SR target";
         if(!pipeline::validSrPrescale(srPrescale))return "invalid SR prescale";
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";

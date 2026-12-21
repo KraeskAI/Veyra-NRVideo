@@ -24,7 +24,8 @@ Extent NisScaler::inputExtent(Extent input, Extent output) {
             std::clamp(input.height, (output.height + 1) / 2, output.height)};
 }
 
-bool NisScaler::initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Extent source, Extent output, bool hdr, float sharpness) {
+bool NisScaler::initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Extent source, Extent output, bool hdr,
+                          float sharpness, bool allowSubrect) {
     device_ = device;
     source_ = source;
     output_ = output;
@@ -50,7 +51,7 @@ bool NisScaler::initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Ext
     if (!fp16 && (!scaler_.loadShader(full, bytes) ||
                   !scaler_.create(device, bytes, slots * 4, 3, 1, unsigned(constants_.size()), 0, true))) return false;
     if (!descriptors_.initialize(device, 4)) return false;
-    if (!hdr_ || source_ != input_) {
+    if (!hdr_ || source_ != input_ || allowSubrect) {
         prepared_ = makeTexture(device, input_.width, input_.height, kWorking, true);
         if (!prepared_ || !prepare_.loadShader("ScaleBlit.dxil", bytes) ||
             !prepare_.create(device, bytes, slots * 2, 1)) return false;
@@ -129,7 +130,8 @@ bool NisScaler::uploadCoefficients(gfx::CommandSlotRing& ring) {
 }
 
 void NisScaler::dispatch(ID3D12GraphicsCommandList* list, uint32_t slot, StateTracker& tracker,
-                          ID3D12Resource* input, ID3D12Resource* output) {
+                          ID3D12Resource* input, ID3D12Resource* output, Extent sourceRect) {
+    const Extent activeSource = sourceRect.valid() ? sourceRect : source_;
     tracker.transition(list, input, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     auto& bound = slotBindings_[slot < slotBindings_.size() ? slot : 0];
     if (prepared_) {
@@ -138,7 +140,7 @@ void NisScaler::dispatch(ID3D12GraphicsCommandList* list, uint32_t slot, StateTr
             descriptors_.stageSrv(input, nullptr, prepare_.heap.Get(), base);
             bound.prepareInput = input;
         }
-        const float resize[8] = {std::bit_cast<float>(source_.width), std::bit_cast<float>(source_.height),
+        const float resize[8] = {std::bit_cast<float>(activeSource.width), std::bit_cast<float>(activeSource.height),
             std::bit_cast<float>(input_.width), std::bit_cast<float>(input_.height), hdr_ ? 0.0f : 1.0f, 0, 0, 0};
         tracker.transition(list, prepared_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         prepare_.bind(list, resize, gpuHandleOf(prepare_, base).ptr, gpuHandleOf(prepare_, base + 1).ptr);

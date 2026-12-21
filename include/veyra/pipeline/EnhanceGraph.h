@@ -173,6 +173,9 @@ struct EnhanceGraphDesc {
     // (smartSrNativeCopy, the skip of uncompressed sources) and anything else keeps SR.
     // smartSrBlocked: asked for, but a stage ahead of SR changes the picture.
     bool smartSr=false,smartSrNativeCopy=false,smartSrBlocked=false;
+    // M3 opt-in: content-aware inverse scaling (non-NGX SR) and compression restoration.
+    bool contentAwareDescale=false,compressionRestore=false;
+    float compressionRestoreStrength=0.5f;
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
     bool firstSrEnlarges()const{return firstSrWidth!=sourceWidth||firstSrHeight!=sourceHeight;}
@@ -872,8 +875,10 @@ public:
     bool smartSrDetecting() const { return smartSrAuto_; }
     bool smartSrSettled() const { return smartSrSettled_; }
     bool smartSrBlocked() const { return desc_.smartSrBlocked; }
+    bool contentAwareDescaleActive() const { return desc_.contentAwareDescale; }
     Extent smartSrExtent() const { return {smartSrW_,smartSrH_}; }
     const SmartSrVerdict& smartSrVerdict() const { return smartSrVerdict_; }
+    const SmartSrGrainAnalysis& smartSrGrainAnalysis() const { return smartSrGrain_; }
     bool nrEnabled() const { return nrEnabled_ && !nrPreparing_; }
     bool nrPreparing() const { return nrPreparing_; }
     bool fgEnabled() const { return fgEnabled_; }
@@ -1163,6 +1168,7 @@ private:
     uint32_t smartSrProbeStreak_ = 0;
     uint32_t smartSrKeptVotes_ = 0, smartSrNoneVotes_ = 0, smartSrOtherVotes_ = 0, smartSrFlatProbes_ = 0; // since the last report
     SmartSrVerdict smartSrVerdict_{};
+    SmartSrGrainAnalysis smartSrGrain_{};
     void collectSmartSrProbe();
     ComPtr<ID3D12Resource> firstSrInput_,firstSrOutput_,firstSrLinear_;
     // Double SR temporal passes: a first DLSS SR pass takes motion in its output
@@ -1249,6 +1255,8 @@ private:
     bool srResolveSrgb_ = false; // Sampling the SDR SR result decodes sRGB before filtering.
     ComputePass smartSrPass_;                   // SmartSrReduce: descale rows / columns
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
+    ComputePass compressionRestorePass_;        // CompressionRestore: content-aware deblock/dering
+    ComPtr<ID3D12Resource> compressionRestoreRgba_;
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;

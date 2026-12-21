@@ -14,10 +14,11 @@ class NisScaler {
 public:
     static Extent inputExtent(Extent input, Extent output);
 
-    bool initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Extent source, Extent output, bool hdr, float sharpness = 0.25f);
+    bool initialize(ID3D12Device* device, gfx::CommandSlotRing& ring, Extent source, Extent output, bool hdr,
+                    float sharpness = 0.25f, bool allowSubrect = false);
     bool setSharpness(float sharpness);
     void dispatch(ID3D12GraphicsCommandList* list, uint32_t slot, StateTracker& tracker,
-                  ID3D12Resource* input, ID3D12Resource* output);
+                  ID3D12Resource* input, ID3D12Resource* output, Extent sourceRect = {});
 
 private:
     bool uploadCoefficients(gfx::CommandSlotRing& ring);

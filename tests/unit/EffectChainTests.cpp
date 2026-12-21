@@ -2048,6 +2048,69 @@ static void testSmartSr(){
         auto shrink=on;shrink.srTarget=SrTarget::Uhd8K;shrink.srOutput=SrOutput::Uhd4K;describeStages(r,shrink,d);
         check(!d.smartSr&&d.srOutputWidth==7680,"smart SR: the supersample shrink keeps its own path");
     }
+    // M3: opt-in content-aware inverse scaling (grain-vs-scaling discrimination) and compression restoration.
+    {
+        using pipeline::SmartSrContentRegime;
+        using pipeline::SmartSrGrainAnalysis;
+        constexpr size_t n = pipeline::kSmartSrCandidates.size();
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const auto at = [](uint32_t h) {
+            return size_t(std::find(pipeline::kSmartSrCandidates.begin(), pipeline::kSmartSrCandidates.end(), h) -
+                          pipeline::kSmartSrCandidates.begin());
+        };
+        // 1. Clean prior-scaled 720p in 1080p: low residual at 720, strong knee and notch.
+        std::array<double, n> prescaled{};
+        for (size_t i = 0; i < n; ++i) {
+            prescaled[i] = pipeline::kSmartSrCandidates[i] >= 1080 ? nan
+                : i < at(720) ? 0.08 : (i == at(720) ? 4e-4 : 3e-3);
+        }
+        SmartSrGrainAnalysis ga{};
+        auto v = pipeline::smartSrDecideGrainAware(prescaled, 0.025, ga);
+        check(v.spatial && v.height == 720 && ga.regime == SmartSrContentRegime::PriorScaledWithGrain && !ga.grainSuppressesDescale,
+              "M3: clean/low-HF prior-scaled 720p is detected");
+
+        // 2. Native 1080p with isotropic codec grain: high HF energy, weak notch, residual >= 0.45 * HF.
+        std::array<double, n> grainyNative{};
+        for (size_t i = 0; i < n; ++i) {
+            grainyNative[i] = pipeline::kSmartSrCandidates[i] >= 1080 ? nan
+                : i < at(720) ? 0.065 : (i == at(720) ? 0.018 : 0.038);
+        }
+        v = pipeline::smartSrDecideGrainAware(grainyNative, 0.035, ga);
+        check(!v.spatial && v.height == 0 && ga.regime == SmartSrContentRegime::CodecGrain && ga.grainSuppressesDescale,
+              "M3: native frame with isotropic codec grain suppresses false descale");
+
+        // 3. Prior-scaled 720p with moderate codec grain (uniform floor 0.010 raises raw residual):
+        // grain-floor subtraction recovers 720p detection.
+        std::array<double, n> scaledWithGrain{};
+        for (size_t i = 0; i < n; ++i) {
+            scaledWithGrain[i] = pipeline::kSmartSrCandidates[i] >= 1080 ? nan
+                : i < at(720) ? 0.08 : (i == at(720) ? 0.0105 : 0.026);
+        }
+        v = pipeline::smartSrDecideGrainAware(scaledWithGrain, 0.030, ga);
+        check(v.spatial && v.height == 720 && ga.regime == SmartSrContentRegime::PriorScaledWithGrain,
+              "M3: prior-scaled frame with moderate codec grain still recovers 720p");
+
+        // 4. Settings & GraphDescription: opt-in only (off by default), works on AMD FSR/NIS.
+        EnhancementSettings def;
+        check(!def.contentAwareDescale && !def.compressionRestore && def.compressionRestoreStrength == 0.5f,
+              "M3: contentAwareDescale and compressionRestore are off by default");
+        EnhancementSettings bad = def;
+        bad.compressionRestoreStrength = 1.5f;
+        check(!bad.validate().empty(), "M3: invalid compressionRestoreStrength fails validation");
+
+        StageRequest r;
+        r.sr = true; r.width = 1920; r.height = 1080; r.amdAdapter = true; r.nvidiaAdapter = false;
+        EnhancementSettings amdM3 = def;
+        amdM3.videoSrQuality = kVideoSrFsr;
+        amdM3.srTarget = SrTarget::Uhd4K;
+        amdM3.contentAwareDescale = true;
+        amdM3.compressionRestore = true;
+        amdM3.compressionRestoreStrength = 0.65f;
+        pipeline::EnhanceGraphDesc d;
+        describeStages(r, amdM3, d);
+        check(!d.smartSr && d.contentAwareDescale && d.compressionRestore && std::abs(d.compressionRestoreStrength - 0.65f) < 1e-4f,
+              "M3: AMD FSR opt-in enables contentAwareDescale and compressionRestore without enabling NVIDIA smartSr");
+    }
 }
 
 static void testNrResidualStackPlan() {

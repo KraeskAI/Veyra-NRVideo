@@ -241,10 +241,17 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
-    const bool nativeVideoRestore=nativeDeblur||smartSr;
+    const bool contentAwareDescaleAsked=settings.contentAwareDescale&&srRequested&&!request.stillImage&&!request.exportJob&&
+        !plan.dualSrApplied&&srOutput==pipeline::SrOutput::Target&&
+        (settings.videoSrQuality==kVideoSrFsr||settings.videoSrQuality==kVideoSrNis);
+    const bool contentAwareDescale=contentAwareDescaleAsked&&!smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
+    const bool nativeVideoRestore=nativeDeblur||smartSr||contentAwareDescale;
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;
-    desc.smartSrNativeCopy=desc.smartSr&&!plan.srApplied;
+    desc.contentAwareDescale=contentAwareDescale&&desc.enableSr;
+    desc.smartSrNativeCopy=(desc.smartSr||desc.contentAwareDescale)&&!plan.srApplied;
+    desc.compressionRestore=settings.compressionRestore&&settings.compressionRestoreStrength>0.0f&&!request.stillImage;
+    desc.compressionRestoreStrength=desc.compressionRestore?std::clamp(settings.compressionRestoreStrength,0.0f,1.0f):0.0f;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
     desc.nrSessionParking=!request.stillImage&&!request.exportJob;
     desc.enableNvofStandalone=desc.enableNr;

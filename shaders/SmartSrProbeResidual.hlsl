@@ -24,7 +24,7 @@ cbuffer SmartSrProbeResidualConstants : register(b0)
     float4 oddTaps;     // aligned 2x: weights 0.5, 1.5, 2.5, 3.5 render samples away
 };
 
-groupshared float3 partial[256];
+groupshared float4 partial[256];
 
 // Render sample k of probe row r, edge samples repeated.
 float Render(int k, uint r, int last)
@@ -39,7 +39,10 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
     const uint y = rowBase + (r * rowSpan) / rows;  // pipeline/SmartSr.h smartSrProbeRow
     const float scale = float(reducedWidth) / float(sourceWidth);
     const int last = int(reducedWidth) - 1;
-    float3 acc = 0.0;
+    const int srcLast = int(sourceWidth) - 1;
+    const uint yPrev = y > 0u ? (y - 1u) : y;
+    const uint yNext = y + 1u;
+    float4 acc = 0.0;
     for (uint j = local.x; j < sourceWidth; j += 256) {
         float back;
         if (scaler == 0) {
@@ -63,7 +66,18 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
         }
         const float v = SmartSrLuma(sourceTex[uint2(j, y)], domain);
         const float d = v - back;
-        acc += float3(d * d, v, v * v);
+        // Isotropic 2D Laplacian high-frequency energy in .w to distinguish
+        // uncorrelated codec grain from grid-aligned prior scaling.
+        float hf = 0.0;
+        if (candidate == 0u) {
+            const float vL = SmartSrLuma(sourceTex[uint2(max(int(j) - 1, 0), y)], domain);
+            const float vR = SmartSrLuma(sourceTex[uint2(min(int(j) + 1, srcLast), y)], domain);
+            const float vU = SmartSrLuma(sourceTex[uint2(j, yPrev)], domain);
+            const float vD = SmartSrLuma(sourceTex[uint2(j, yNext)], domain);
+            const float g = v - 0.25 * (vL + vR + vU + vD);
+            hf = g * g;
+        }
+        acc += float4(d * d, v, v * v, hf);
     }
     partial[local.x] = acc;
     GroupMemoryBarrierWithGroupSync();
@@ -75,6 +89,6 @@ void main(uint3 group : SV_GroupID, uint3 local : SV_GroupThreadID)
         GroupMemoryBarrierWithGroupSync();
     }
     if (local.x == 0) {
-        stats[candidate * rows + r] = float4(partial[0], 0.0);
+        stats[candidate * rows + r] = partial[0];
     }
 }
