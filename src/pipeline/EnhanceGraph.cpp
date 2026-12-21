@@ -5685,6 +5685,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         compressionRestorePass_.bind(list,crParams,gpuHandleOf(compressionRestorePass_,srvIdx).ptr,gpuHandleOf(compressionRestorePass_,uavIdx).ptr);
         list->Dispatch((contentW+15)/16,(contentH+15)/16,1);
         tracker_.uavBarrier(list,compressionRestoreRgba_.Get());
+        if(!realFrameIndex_)veyra::log::info("research-stage",std::format("compressionRestore dispatched strength={:.2f} hdr={} descaleEnabled={} dualSr={}",desc_.compressionRestoreStrength,desc_.hdrWorking(),desc_.contentAwareDescale,desc_.dualSr));
         tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         contentInput=compressionRestoreRgba_.Get();
         restoredInput=true;
@@ -6242,6 +6243,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         hdrDetailRestorePass_.bind(list,hdrParams,gpuHandleOf(hdrDetailRestorePass_,0).ptr,gpuHandleOf(hdrDetailRestorePass_,1).ptr);
         list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
         tracker_.uavBarrier(list,hdrDetailRestoreRgba_.Get());
+        if(!realFrameIndex_)veyra::log::info("research-stage",std::format("hdrDetailRestore dispatched strength={:.2f} hdr={} descaleEnabled={} dualSr={}",desc_.hdrDetailRestoreStrength,desc_.hdrWorking(),desc_.contentAwareDescale,desc_.dualSr));
         tracker_.transition(list,hdrDetailRestoreRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         if(desc_.stageMark)desc_.stageMark("hdr-detail-restore");
     }
