@@ -533,7 +533,7 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(bool hdrDetailRestore READ hdrDetailRestore WRITE setHdrDetailRestore NOTIFY settingsChanged)
     Q_PROPERTY(int hdrDetailRestoreStrength READ hdrDetailRestoreStrength WRITE setHdrDetailRestoreStrength NOTIFY settingsChanged)
     // Why a switched-on research stage is not in effect right now, or what it is doing: {descale, compression, hdrDetail} -> text.
-    Q_PROPERTY(QVariantMap researchStageStatus READ researchStageStatus NOTIFY mediaStateChanged)
+    Q_PROPERTY(QVariantMap researchStageStatus READ researchStageStatus NOTIFY researchStageStatusChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -1918,6 +1918,8 @@ signals:
     void thumbnailGenerationChanged();
     void thumbnailSourceChanged(const QString& path);
     void settingsChanged();
+    // The research stage status reads the settings, the source size and the running graph: any of them changes it.
+    void researchStageStatusChanged();
     void fgChoicesChanged();
     void effectCapabilitiesChanged();
     void chainChanged();

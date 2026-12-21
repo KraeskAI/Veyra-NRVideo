@@ -9,16 +9,19 @@ ColumnLayout {
     id: editor
     property string namePrefix: "list"
     spacing: 6
-    // Reading the settings the notes depend on keeps the status current: the status map itself only
-    // notifies with the media state.
+    // The status is computed in C++ from the same planning decision the graph uses (whether a requested double SR
+    // really runs at this source size, SR algorithm, still image) and notifies with every settings, chain and media
+    // change. The inputs are also read here so a binding re-reads it after a sizing-only edit.
     readonly property var status: {
         const track = [veyra.contentAwareDescale, veyra.compressionRestore, veyra.compressionRestoreStrength,
                        veyra.hdrDetailRestore, veyra.hdrDetailRestoreStrength, veyra.srEnabled, veyra.videoSrQuality,
-                       veyra.dualSrEnabled]
+                       veyra.dualSrEnabled, veyra.dualSrQuality, veyra.dualSrTargetIndex, veyra.srTargetIndex,
+                       veyra.srPrescale, veyra.srOutput, veyra.sourceWidth, veyra.sourceHeight, veyra.isImage,
+                       veyra.isCapture]
         return veyra.researchStageStatus || ({})
     }
-    readonly property bool descaleSr: veyra.srEnabled && (veyra.srAlgorithmOf(veyra.videoSrQuality) === "5"
-                                                         || veyra.videoSrQuality === 24) && !veyra.dualSrEnabled
+    // Eligibility of the switch: what the running plan allows, not the saved double SR request.
+    readonly property bool descaleAvailable: editor.status.descaleAvailable === true
 
     Text {
         text: qsTr("实验性画质处理：默认全部关闭，仅在需要时开启。")
@@ -31,8 +34,9 @@ ColumnLayout {
     VRow {
         label: qsTr("内容感知逆缩放")
         hint: qsTr("游戏机常把 1080p、720p 的画面放大后输出。开启后检测实际渲染分辨率，先还原再用 FSR 或 NIS 超分；原生画面和带噪点的片源照常处理。需要 FSR 3.1 或 NIS 超分。")
-        // A stage that is already on can always be switched off; turning it on needs FSR or NIS SR.
-        enabled: Support.available(veyra, "research-descale") && (editor.descaleSr || veyra.contentAwareDescale)
+        // A stage that is already on can always be switched off; turning it on needs FSR or NIS SR that the plan
+        // does not replace with a running double SR.
+        enabled: Support.available(veyra, "research-descale") && (editor.descaleAvailable || veyra.contentAwareDescale)
         opacity: enabled ? 1 : 0.4
         VSwitch {
             objectName: editor.namePrefix + "-research-descale-toggle"

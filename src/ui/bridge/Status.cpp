@@ -1,6 +1,7 @@
 // QML bridge: Status responsibilities.
 #include "veyra/media/FormatBadgeWindow.h"
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/engine/SrStagePlan.h"
 #include <unordered_map>
 
 namespace veyra::ui {
@@ -172,26 +173,52 @@ QString QmlPlayerBridge::smartSrStatus() const {
     return tr("画面不是放大输出，按原画面处理");
 }
 // The AMD research stages as the settings and the running graph have them: empty when a stage is off or doing
-// its work, otherwise the reason it has no effect right now. Same predicates as describeStages().
+// its work, otherwise the reason it has no effect right now. "descaleAvailable" is whether content-aware descale can
+// run for the requested SR at this source (the editor enables its switch from it). Eligibility reads the same planning
+// decision as describeStages() (engine::contentAwareDescaleBlock, including whether a requested double SR really runs at
+// this source size), never the saved request alone. Facts only the running graph knows (a stage ahead of SR, the
+// detected render size) are reported only while that graph is the one built from the settings shown.
 QVariantMap QmlPlayerBridge::researchStageStatus() const {
     const auto& s = impl_->snapshot;
-    const auto& want = settings();
+    const auto want = settings();
+    engine::StageRequest request;
+    request.sr = want.sr;
+    request.width = s.sourceWidth;
+    request.height = s.sourceHeight;
+    request.stillImage = s.image;
+    request.liveSource = s.capture;
+    const auto vendor = primaryGpuVendor();
+    request.nvidiaAdapter = vendor == 0x10de;
+    request.amdAdapter = vendor == 0x1002;
+    const auto block = engine::contentAwareDescaleBlock(request, want);
+    const bool graphCurrent = s.running && !s.applying && s.applied.sameVideoConfiguration(want);
     QVariantMap out;
     QString descale;
     if (want.contentAwareDescale) {
-        const bool spatial = want.videoSrQuality == engine::kVideoSrFsr || want.videoSrQuality == engine::kVideoSrNis;
-        if (!want.sr) descale = tr("需要先开启超分");
-        else if (!spatial) descale = tr("需要 FSR 3.1 或 NIS 超分");
-        else if (want.dualSrEnabled) descale = tr("双重超分或超分后缩回开启时不使用。");
-        else if (s.image) descale = tr("静态图片不使用此处理");
-        else if (s.running && s.smartSrBlocked)
-            descale = tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），内容感知逆缩放未运行；请关闭，或移到超分之后。");
-        else if (s.running && !s.applying) descale = smartSrStatus();
+        switch (block) {
+        case engine::DescaleBlock::SrOff: descale = tr("需要先开启超分"); break;
+        case engine::DescaleBlock::Algorithm: descale = tr("需要 FSR 3.1 或 NIS 超分"); break;
+        case engine::DescaleBlock::StillImage: descale = tr("静态图片不使用此处理"); break;
+        case engine::DescaleBlock::DualSr: descale = tr("双重超分正在生效时不使用。"); break;
+        case engine::DescaleBlock::OutputShrink: descale = tr("超分后缩回开启时不使用。"); break;
+        case engine::DescaleBlock::Export:
+        case engine::DescaleBlock::None:
+            if (graphCurrent && s.smartSrBlocked)
+                descale = tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），内容感知逆缩放未运行；请关闭，或移到超分之后。");
+            else if (graphCurrent) descale = smartSrStatus();
+            break;
+        }
     }
+    out[QStringLiteral("descaleAvailable")] = block == engine::DescaleBlock::None;
     out[QStringLiteral("descale")] = descale;
-    out[QStringLiteral("compression")] = !want.compressionRestore ? QString{}
-        : want.compressionRestoreStrength <= 0.0f ? tr("强度为 0 时不运行")
-        : s.image ? tr("静态图片不使用此处理") : QString{};
+    QString compression;
+    if (want.compressionRestore) {
+        if (want.compressionRestoreStrength <= 0.0f) compression = tr("强度为 0 时不运行");
+        else if (s.image) compression = tr("静态图片不使用此处理");
+        else if (request.width && request.height && engine::compressionRestoreBlocked(request, want))
+            compression = tr("当前超分算法不支持压缩伪影修复，此处理未运行。");
+    }
+    out[QStringLiteral("compression")] = compression;
     out[QStringLiteral("hdrDetail")] = !want.hdrDetailRestore ? QString{}
         : want.hdrDetailRestoreStrength <= 0.0f ? tr("强度为 0 时不运行") : QString{};
     return out;

@@ -3448,9 +3448,11 @@ bool EnhanceGraph::createComputePasses()
         !densifyPass_.create(context_.device(), cs, 14, 5, 2)) return false;
     if(desc_.hdrWorking()&&videoSrInput_&&(!hdrVideoSrPass_.loadShader("HdrVideoSrRestore.dxil",cs)||!hdrVideoSrPass_.create(context_.device(),cs,10,3,1)))return false;
     // Three-step SR: Lanczos-2 AA before and after RTX Video SR.
-    if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,2,1,1)))return false;
+    // Slot 2 of both reductions holds the compression-restored picture (compressionRestoreRgba_) as an alternative source.
+    const UINT reductionSlots=desc_.compressionRestore?3u:2u;
+    if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,reductionSlots,1,1)))return false;
     if(desc_.previewDisplayReduced&&
-       (!workReducePass_.loadShader("NrDownsample.dxil",cs)||!workReducePass_.create(context_.device(),cs,2,1,1)))return false;
+       (!workReducePass_.loadShader("NrDownsample.dxil",cs)||!workReducePass_.create(context_.device(),cs,reductionSlots,1,1)))return false;
     if(smartSrAuto_&&(!smartSrPass_.loadShader("SmartSrReduce.dxil",cs)||!smartSrPass_.create(context_.device(),cs,4,1,1,kSmartSrConstants)))return false;
     if(smartSrAuto_&&(!smartSrProbeReducePass_.loadShader("SmartSrProbeReduce.dxil",cs)||!smartSrProbeReducePass_.create(context_.device(),cs,2,1,1,kSmartSrConstants)||
                       !smartSrProbeResidualPass_.loadShader("SmartSrProbeResidual.dxil",cs)||!smartSrProbeResidualPass_.create(context_.device(),cs,3,2,1,16)))return false;
@@ -3766,7 +3768,12 @@ bool EnhanceGraph::createViews()
         if(srPrescaled_){
             stagedSrv(srPrescaled_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,compressionRestorePass_,2);
             makeUav(context_.device(),compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(compressionRestorePass_,3));
+            // A bypassed first pass of a double SR reduces the source: the restored one when restoration ran.
+            stagedSrv(compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,srPrescalePass_,2);
         }
+        // The monitor-reduced preview and the plain resize read the restored picture as well.
+        if(workReducePass_.pso)stagedSrv(compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,workReducePass_,2);
+        stagedSrv(compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,26);
     }
     if(firstSrInput_){
         stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,22);
@@ -4990,6 +4997,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         lastSourceColor_.transfer==TransferFunction::PQ,lastSourceColor_.scRgb):SmartSrCoding::None;
     const bool smartRuns=smartCoding!=SmartSrCoding::None;
     const uint32_t smartDomain=smartCoding==SmartSrCoding::Pq?1u:0u;
+    // Compression restoration of this frame when a mixed double SR takes it as its source (set by runSr, read by the first pass and by
+    // the reduction of a bypassed first pass). Null: the pass reads the source stage as before.
+    ID3D12Resource* restoredSrInput=nullptr;
     // Double SR reduces the first AI result in linear light before the second pass.
     auto reduceFirstSr=[&]{
         if(!srPrescaled_)return;
@@ -5058,11 +5068,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             tracker_.transition(list,srPrescaled_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             return;
         }
-        tracker_.transition(list,srPrescaleInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        // A first pass that enlarges leaves its result in firstSrLinear_; a bypassed one reduces the source, restored when it was.
+        const bool reduceRestored=restoredSrInput&&!firstSrLinear_;
+        tracker_.transition(list,reduceRestored?restoredSrInput:srPrescaleInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.transition(list,srPrescaled_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         const uint32_t fromW = desc_.dualSr ? desc_.firstSrWidth : srcW_;
         const uint32_t fromH = desc_.dualSr ? desc_.firstSrHeight : srcH_;
-        recordLanczos2Reduce(list,srPrescalePass_,fromW,fromH,srInW_,srInH_,desc_.hdrWorking(),0,1);
+        recordLanczos2Reduce(list,srPrescalePass_,fromW,fromH,srInW_,srInH_,desc_.hdrWorking(),reduceRestored?2u:0u,1);
         tracker_.uavBarrier(list,srPrescaled_.Get());
         tracker_.transition(list,srPrescaled_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     };
@@ -5599,7 +5611,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // 1. Source -> linear first result.
         if(engine::rtxVideoSr(desc_.videoSrQuality)){if(!firstVideoSr())return false;}
         else if(desc_.firstSrEnlarges()){
-            auto* input=srStageInput();
+            auto* input=restoredSrInput?restoredSrInput:srStageInput();
             if(firstDlssSrBackend_){
                 if(!dlss(*firstDlssSrBackend_,input,validMotion?firstSrFlow_.Get():zero,firstSrLinear_.Get()))return false;
             }else if(firstFsrSrBackend_&&firstFsrSrBackend_->created()){
@@ -5649,6 +5661,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     auto runSr=[&]()->bool{
     if(desc_.splitNrAcrossSr())tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     const bool mixed=srEnabled_&&mixedDualSr(desc_);
+    // Without both backends a mixed double SR takes the ordinary resize below.
+    const bool mixedReady=mixed&&dualPassReady(desc_.videoSrQuality,true)&&dualPassReady(desc_.dualSrQuality,false);
     if(desc_.contentAwareDescale&&smartSrAuto_&&!mixed){
         reduceFirstSr();
     }
@@ -5656,6 +5670,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     ID3D12Resource* contentInput=contentDescaled?srPrescaled_.Get():srStageInput();
     uint32_t contentW=contentDescaled?smartSrW_:srcW_;
     uint32_t contentH=contentDescaled?smartSrH_:srcH_;
+    // restoredInput: this frame's restored picture is the pre-SR boundary every consumer below reads instead of the source stage.
+    bool restoredInput=false;
     if(desc_.compressionRestore&&compressionRestorePass_.pso){
         tracker_.transition(list,contentInput,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -5671,10 +5687,14 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tracker_.uavBarrier(list,compressionRestoreRgba_.Get());
         tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         contentInput=compressionRestoreRgba_.Get();
+        restoredInput=true;
+        if(mixed)restoredSrInput=contentInput;
     }
+    // The restored picture as a whole frame: the plain resize below reads it only when descale did not restrict it to a sub-rectangle.
+    const bool restoredFull=restoredInput&&!contentDescaled;
     // Without its backends a mixed double SR takes the ordinary resize below,
     // never the single-backend branches written for the other passes.
-    if(mixed&&dualPassReady(desc_.videoSrQuality,true)&&dualPassReady(desc_.dualSrQuality,false)){
+    if(mixedReady){
         if(!runMixedDualSr())return false;
     } else if(!mixed&&srEnabled_&&(nisSr_[1]||amfSr_[1])){
         gpuTimer_.mark(list,GpuStage::Sr);
@@ -5709,7 +5729,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         gpuTimer_.mark(list,GpuStage::Sr,true);
     } else if(!mixed&&srEnabled_&&xessSrBackend_){
         gpuTimer_.mark(list,GpuStage::Sr);
-        if(!runXessSr(*xessSrBackend_,srStageInput(),renderSrMotion,workRgba_.Get()))return false;
+        if(!runXessSr(*xessSrBackend_,contentInput,renderSrMotion,workRgba_.Get()))return false;
         ++metrics_.srEvaluateCount;
         gpuTimer_.mark(list,GpuStage::Sr,true);
     } else if(!mixed&&srEnabled_&&fsr4SrEnabled()){
@@ -5717,7 +5737,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         // as FSR/XeSS — render-extent linear color, estimated motion, far depth.
         gpuTimer_.mark(list,GpuStage::Sr);
         const double deltaMs = (prevPtsMs_>=0.0&&ptsMs>prevPtsMs_)?(ptsMs-prevPtsMs_):16.6;
-        auto* srInput=srStageInput();
+        auto* srInput=contentInput;
         tracker_.transition(list,srInput,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         auto* srMotion=renderSrMotion?renderSrMotion:fsrSrZeroMotion_.Get();
         tracker_.transition(list,srMotion,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -5739,7 +5759,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         auto* target=srHdrRestore_.raw?srHdrRestore_.raw.Get():workRgba_.Get();
         tracker_.transition(list,target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         ngx::DlssSrBackend::EvalDesc ed{};
-        ed.color = srStageInput();
+        ed.color = contentInput;
         tracker_.transition(list,ed.color,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         ed.output = target;
         ed.depth = nrZeroDepth_.Get();
@@ -5754,25 +5774,25 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         ++metrics_.srEvaluateCount;gpuTimer_.mark(list,GpuStage::Sr,true);
         finishTemporalOutput(list,srHdrRestore_,workRgba_.Get());
     } else if(workReducePass_.pso) {
-        // G2b: linear-light Lanczos-2 area reduction, as SR prescale and NR inputs use.
-        tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        // G2b: linear-light Lanczos-2 area reduction, as SR prescale and NR inputs use. It reduces the restored picture when it ran.
+        tracker_.transition(list,restoredFull?compressionRestoreRgba_.Get():srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-        recordLanczos2Reduce(list,workReducePass_,srcW_,srcH_,workW_,workH_,desc_.hdrWorking(),0,1);
+        recordLanczos2Reduce(list,workReducePass_,srcW_,srcH_,workW_,workH_,desc_.hdrWorking(),restoredFull?2u:0u,1);
         tracker_.uavBarrier(list,workRgba_.Get());
         tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-    } else if(workRgba_.Get()!=srcRgba_.Get() || (desc_.compressionRestore&&compressionRestorePass_.pso&&contentInput==compressionRestoreRgba_.Get())) {
-        if(desc_.compressionRestore&&compressionRestorePass_.pso&&contentInput==compressionRestoreRgba_.Get()){
+    } else if(workRgba_.Get()!=srcRgba_.Get() || restoredFull) {
+        if(restoredFull&&srcW_==workW_&&srcH_==workH_){
             tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
             tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
             list->CopyResource(workRgba_.Get(),compressionRestoreRgba_.Get());
             tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         }else{
-            tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            tracker_.transition(list,restoredFull?compressionRestoreRgba_.Get():srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             tracker_.transition(list, workRgba_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             const float constants[8] = {
                 uintBits(srcW_), uintBits(srcH_),
                 uintBits(workW_), uintBits(workH_), 0, 0, 0, 0 };
-            blitPass_.bind(list, constants, gpuHandleOf(blitPass_,18).ptr, gpuHandleOf(blitPass_, 1).ptr);
+            blitPass_.bind(list, constants, gpuHandleOf(blitPass_,restoredFull?26:18).ptr, gpuHandleOf(blitPass_, 1).ptr);
             list->Dispatch((workW_ + 15) / 16, (workH_ + 15) / 16, 1);
             tracker_.uavBarrier(list, workRgba_.Get());
             tracker_.transition(list, workRgba_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -6877,7 +6897,7 @@ uint64_t EnhanceGraph::failedNgxResult() const {
 bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const EnhanceGraphDesc* planned){
     if(!s.validate().empty()||s.videoDenoiseEnabled!=desc_.videoDenoiseEnabled||
        s.contentAwareDescale!=desc_.contentAwareDescaleRequested||
-       s.compressionRestoreRuns(desc_.stillImage)!=desc_.compressionRestore||
+       engine::compressionRestoreRunsWith(s,desc_.stillImage,desc_.enableSr,engine::currentVideoSrQuality(desc_.videoSrQuality))!=desc_.compressionRestore||
        s.hdrDetailRestoreRuns()!=desc_.hdrDetailRestore)return false;
     const bool amdAdapter=context_.adapter().vendorId==0x1002;
     const bool nextAmdObject=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdObjectFlow(amdAdapter);

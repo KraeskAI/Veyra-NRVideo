@@ -151,6 +151,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
         const double gpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gpuStart).count();
         veyra::log::info("startup", std::format("stage=gpu-enum-ready adapters={} elapsedMs={:.1f}", impl_->gpuAdapters.size(), gpuMs));
     }
+    connect(this,&QmlPlayerBridge::mediaStateChanged,this,&QmlPlayerBridge::researchStageStatusChanged);
+    connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::researchStageStatusChanged);
+    connect(this,&QmlPlayerBridge::chainChanged,this,&QmlPlayerBridge::researchStageStatusChanged);
     connect(this,&QmlPlayerBridge::chainChanged,this,[this]{++impl_->telemetryGeneration;});
     connect(this,&QmlPlayerBridge::settingsChanged,this,[this]{++impl_->telemetryGeneration;});
     connect(this,&QmlPlayerBridge::mediaStateChanged,this,

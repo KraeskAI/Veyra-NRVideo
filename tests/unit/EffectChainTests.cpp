@@ -2210,6 +2210,113 @@ static void testSmartSr(){
         check(!dOff.contentAwareDescaleRequested && !dOff.compressionRestore && !dOff.hdrDetailRestore,
               "M6: every research stage is off in the default description");
 
+        // M8 F1 (audit f8e7bafa): descale eligibility is the plan's, not the saved double SR request. Requested double SR
+        // whose reduction or second target leaves nothing to enlarge keeps the single first result; descale stays usable.
+        for (const uint32_t quality : {kVideoSrFsr, kVideoSrNis}) {
+            using veyra::pipeline::SrPrescale;
+            using veyra::pipeline::SrTarget;
+            StageRequest dq;
+            dq.sr = true; dq.width = 1280; dq.height = 720; dq.amdAdapter = true; dq.nvidiaAdapter = false;
+            EnhancementSettings ds;
+            ds.sr = true; ds.videoSrQuality = quality; ds.srTarget = SrTarget::Qhd;
+            ds.dualSrEnabled = true; ds.dualSrQuality = quality; ds.dualSrTarget = SrTarget::Qhd;
+            ds.srPrescale = SrPrescale::P1440; ds.contentAwareDescale = true;
+            const char* name = quality == kVideoSrFsr ? "FSR" : "NIS";
+            const auto say = [&](const char* what) { return std::string("M8 F1 ") + name + ": " + what; };
+            check(dualSrRuns(ds, false, false, true, false) && !dualSrApplied(dq, ds),
+                  say("a requested double SR that the sizing leaves ineffective is not applied").c_str());
+            check(contentAwareDescaleBlock(dq, ds) == DescaleBlock::None,
+                  say("descale is eligible while the requested double SR is ineffective").c_str());
+            pipeline::EnhanceGraphDesc dIneffective;
+            describeStages(dq, ds, dIneffective);
+            check(!dIneffective.dualSr && dIneffective.contentAwareDescale && dIneffective.enableSr,
+                  say("the graph agrees: single SR with descale running").c_str());
+            auto withoutDescale = ds;
+            withoutDescale.contentAwareDescale = false;
+            check(ds.activeVideoSettings().contentAwareDescale && requiresGraphRebuild(withoutDescale, ds) &&
+                  requiresGraphRebuild(ds, withoutDescale),
+                  say("a descale edit under a requested double SR is a rebuild, not a silent no-op").c_str());
+
+            auto effective = ds;
+            effective.srPrescale = SrPrescale::P720;
+            check(dualSrApplied(dq, effective) && contentAwareDescaleBlock(dq, effective) == DescaleBlock::DualSr,
+                  say("a real reduction makes the double SR apply and blocks descale").c_str());
+            pipeline::EnhanceGraphDesc dEffective;
+            describeStages(dq, effective, dEffective);
+            check(dEffective.dualSr && !dEffective.contentAwareDescale && dEffective.contentAwareDescaleRequested,
+                  say("the graph agrees: double SR runs, descale is requested but not running").c_str());
+
+            auto retarget = ds;
+            retarget.srPrescale = SrPrescale::P1440; retarget.srTarget = SrTarget::Uhd4K; retarget.dualSrTarget = SrTarget::Qhd;
+            const bool beforeTarget = dualSrApplied(dq, retarget);
+            retarget.dualSrTarget = SrTarget::Uhd4K;
+            check(!beforeTarget && dualSrApplied(dq, retarget),
+                  say("a second-target-only edit flips the effective double SR").c_str());
+
+            auto sizingOnly = effective;
+            sizingOnly.srPrescale = SrPrescale::P1440;
+            check(!dualSrApplied(dq, sizingOnly) && contentAwareDescaleBlock(dq, sizingOnly) == DescaleBlock::None,
+                  say("a prescale-only edit back to ineffective returns eligibility").c_str());
+
+            auto srOff = dq;
+            srOff.sr = false;
+            check(contentAwareDescaleBlock(srOff, ds) == DescaleBlock::SrOff, say("SR off still blocks descale").c_str());
+            auto still = dq;
+            still.stillImage = true;
+            check(contentAwareDescaleBlock(still, ds) == DescaleBlock::StillImage, say("a still image still blocks descale").c_str());
+            auto exporting = dq;
+            exporting.exportJob = true;
+            check(contentAwareDescaleBlock(exporting, ds) == DescaleBlock::Export, say("export still blocks descale").c_str());
+            auto rtx = ds;
+            rtx.videoSrQuality = 3;
+            check(contentAwareDescaleBlock(dq, rtx) == DescaleBlock::Algorithm, say("a non-FSR/NIS primary SR still blocks descale").c_str());
+            auto unknownSource = dq;
+            unknownSource.width = unknownSource.height = 0;
+            check(!dualSrApplied(unknownSource, effective) && contentAwareDescaleBlock(unknownSource, effective) == DescaleBlock::None,
+                  say("without a source extent the effective double SR is unknown, not assumed").c_str());
+        }
+
+        // M8 F2 gating (audit f8e7bafa): compression restoration runs only where a consumer takes its output.
+        {
+            StageRequest rq;
+            rq.sr = true; rq.width = 1280; rq.height = 720; rq.amdAdapter = true; rq.nvidiaAdapter = false;
+            EnhancementSettings rs;
+            rs.sr = true; rs.videoSrQuality = kVideoSrNis; rs.srTarget = veyra::pipeline::SrTarget::Qhd;
+            rs.compressionRestore = true; rs.compressionRestoreStrength = 0.5f;
+            pipeline::EnhanceGraphDesc dNis;
+            describeStages(rq, rs, dNis);
+            check(dNis.enableSr && dNis.compressionRestore && std::abs(dNis.compressionRestoreStrength - 0.5f) < 1e-4f,
+                  "M8 F2: single NIS takes the restored input");
+            auto dual = rs;
+            dual.dualSrEnabled = true; dual.dualSrQuality = kVideoSrNis; dual.dualSrTarget = veyra::pipeline::SrTarget::Qhd;
+            dual.srPrescale = veyra::pipeline::SrPrescale::P720;
+            pipeline::EnhanceGraphDesc dDual;
+            describeStages(rq, dual, dDual);
+            check(dDual.dualSr && dDual.compressionRestore, "M8 F2: mixed double SR keeps compression restoration");
+            auto srOff = rq;
+            srOff.sr = false;
+            pipeline::EnhanceGraphDesc dNoSr;
+            describeStages(srOff, rs, dNoSr);
+            check(!dNoSr.enableSr && dNoSr.compressionRestore, "M8 F2: without SR the restored picture feeds the work texture");
+            auto rtxSettings = rs;
+            rtxSettings.videoSrQuality = 3;
+            auto rtxRequest = rq;
+            rtxRequest.nvidiaAdapter = true; rtxRequest.amdAdapter = false;
+            pipeline::EnhanceGraphDesc dRtx;
+            describeStages(rtxRequest, rtxSettings, dRtx);
+            check(dRtx.enableSr && rtxSettings.compressionRestoreRuns(false) && !dRtx.compressionRestore &&
+                  dRtx.compressionRestoreStrength == 0.0f,
+                  "M8 F2: RTX video SR does not read the restored input, so the stage is gated instead of dispatching unused work");
+            check(compressionRestoreBlocked(rtxRequest, rtxSettings) && !compressionRestoreBlocked(rq, rs) && !compressionRestoreBlocked(rq, dual) &&
+                  !compressionRestoreBlocked(srOff, rs) && srPlannedToRun(rq, rs) && !srPlannedToRun(srOff, rs),
+                  "M8 F2: the status reads the same gate as the description (blocked for RTX video SR only)");
+            check(compressionRestoreRunsWith(rs, false, true, kVideoSrFsr) && compressionRestoreRunsWith(rs, false, true, kVideoSrXess) &&
+                  compressionRestoreRunsWith(rs, false, true, kVideoSrFsr4) && compressionRestoreRunsWith(rs, false, true, 0) &&
+                  compressionRestoreRunsWith(rs, false, false, 3) && !compressionRestoreRunsWith(rs, false, true, 3) &&
+                  !compressionRestoreRunsWith(rs, false, true, 13) && !compressionRestoreRunsWith(rs, true, true, kVideoSrNis),
+                  "M8 F2: the shared predicate gates RTX video SR, never FSR, XeSS, FSR4, DLSS SR, NIS or SR off");
+        }
+
         using veyra::pipeline::HdrDetailPixel;
         using namespace veyra::pipeline::hdr_detail;
 

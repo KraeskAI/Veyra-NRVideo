@@ -755,7 +755,10 @@ struct EnhancementSettings {
         if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||nativeDeblur)active.srOutput=defaults.srOutput;
         // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
-        if(!sr||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.contentAwareDescale=defaults.contentAwareDescale;
+        // A saved double SR request does not drop descale: whether the second pass really runs depends on the source size
+        // (ResolutionPlan::dualSrApplied), which the graph description decides. Dropping it here made a descale edit under an
+        // ineffective double SR look like "no change" to the rebuild decision, so it was never applied.
+        if(!sr||active.srOutput!=pipeline::SrOutput::Target)active.contentAwareDescale=defaults.contentAwareDescale;
         if(!compressionRestore)active.compressionRestoreStrength=defaults.compressionRestoreStrength;
         if(!hdrDetailRestore)active.hdrDetailRestoreStrength=defaults.hdrDetailRestoreStrength;
         if(multiplier<=1){

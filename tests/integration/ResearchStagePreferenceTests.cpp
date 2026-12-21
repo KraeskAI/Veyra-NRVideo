@@ -87,6 +87,15 @@ int main(int argc, char** argv) {
         check(status.value(QStringLiteral("descale")).toString().isEmpty() && status.value(QStringLiteral("compression")).toString().isEmpty() &&
               status.value(QStringLiteral("hdrDetail")).toString().isEmpty(),
               "an idle bridge reports nothing to explain for stages that can run");
+        check(status.contains(QStringLiteral("descaleAvailable")),
+              "the status carries the planned descale eligibility the editor enables its switch from");
+        check(!status.value(QStringLiteral("descaleAvailable")).toBool(),
+              "an idle bridge on the default (non-FSR, non-NIS) SR reports descale as not eligible");
+        int statusNotifications = 0;
+        QObject::connect(bridge.get(), &veyra::ui::QmlPlayerBridge::researchStageStatusChanged, [&] { ++statusNotifications; });
+        bridge->setCompressionRestoreStrength(65);
+        check(statusNotifications > 0, "a settings edit notifies the research stage status, not only a media state change");
+        bridge->setCompressionRestoreStrength(80);
         bridge->setCompressionRestoreStrength(0);
         bridge->setHdrDetailRestoreStrength(0);
         const auto zero = bridge->researchStageStatus();

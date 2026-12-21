@@ -30,7 +30,7 @@ Item {
             veyra.compressionRestoreStrength = 50
             veyra.hdrDetailRestore = false
             veyra.hdrDetailRestoreStrength = 50
-            veyra.researchStageStatus = {descale: "", compression: "", hdrDetail: ""}
+            veyra.researchStageStatus = {descaleAvailable: true, descale: "", compression: "", hdrDetail: ""}
         }
         function cleanup() { veyra.effectCapabilities = savedCapabilities; veyra.videoSrQuality = 2 }
         function child(name) {
@@ -57,17 +57,34 @@ Item {
             child("research-hdr-detail-strength").moved(80)
             compare(veyra.hdrDetailRestoreStrength, 80)
         }
-        function test_descale_needs_fsr_or_nis() {
-            veyra.videoSrQuality = 2
-            verify(!child("research-descale-toggle").parent.enabled, "RTX SR cannot turn descale on")
-            veyra.videoSrQuality = 5
-            verify(child("research-descale-toggle").parent.enabled, "FSR can")
-            veyra.videoSrQuality = 24
-            verify(child("research-descale-toggle").parent.enabled, "NIS can")
+        // The switch follows the eligibility the bridge computes from the running plan (descaleAvailable), not the
+        // saved double SR request: a requested double SR that the sizing leaves ineffective keeps descale usable.
+        function test_descale_access_follows_planned_eligibility() {
+            const toggle = child("research-descale-toggle").parent
+            veyra.researchStageStatus = {descaleAvailable: false, descale: "", compression: "", hdrDetail: ""}
+            verify(!toggle.enabled, "an ineligible plan (RTX SR, SR off, effective double SR) cannot turn descale on")
+            veyra.researchStageStatus = {descaleAvailable: true, descale: "", compression: "", hdrDetail: ""}
+            verify(toggle.enabled, "FSR or NIS with no running double SR can")
             veyra.dualSrEnabled = true
-            verify(!child("research-descale-toggle").parent.enabled, "double SR cannot")
+            verify(toggle.enabled, "a saved double SR request alone does not take access away")
+            veyra.researchStageStatus = {descaleAvailable: false, descale: "double SR notice", compression: "", hdrDetail: ""}
+            verify(!toggle.enabled, "an effective double SR does")
             veyra.contentAwareDescale = true
-            verify(child("research-descale-toggle").parent.enabled, "an enabled stage can always be switched off")
+            verify(toggle.enabled, "an enabled stage can always be switched off")
+            compare(child("research-descale-note").text, "double SR notice")
+        }
+        function test_descale_access_reads_status_on_sizing_edit() {
+            const toggle = child("research-descale-toggle").parent
+            veyra.researchStageStatus = Qt.binding(function() {
+                return {descaleAvailable: !(veyra.dualSrEnabled && veyra.srPrescale === 1), descale: "", compression: "", hdrDetail: ""}
+            })
+            veyra.dualSrEnabled = true
+            veyra.srPrescale = 3
+            verify(toggle.enabled, "a prescale that leaves the second pass ineffective keeps access")
+            veyra.srPrescale = 1
+            verify(!toggle.enabled, "a sizing-only edit that makes double SR effective removes it")
+            veyra.srPrescale = 3
+            verify(toggle.enabled, "and the reverse edit returns it")
         }
         function test_gating_reason_and_status_note() {
             const caps = Object.assign({}, veyra.effectCapabilities)
@@ -76,9 +93,9 @@ Item {
             verify(!child("research-hdr-detail-toggle").parent.enabled)
             compare(child("research-hdr-detail-note").text, "no shader")
             veyra.hdrDetailRestore = true
-            veyra.researchStageStatus = {descale: "", compression: "", hdrDetail: ""}
+            veyra.researchStageStatus = {descaleAvailable: true, descale: "", compression: "", hdrDetail: ""}
             veyra.contentAwareDescale = true
-            veyra.researchStageStatus = {descale: "blocked note", compression: "", hdrDetail: ""}
+            veyra.researchStageStatus = {descaleAvailable: true, descale: "blocked note", compression: "", hdrDetail: ""}
             compare(child("research-descale-note").text, "blocked note")
             compare(child("research-descale-note").visible, true)
         }

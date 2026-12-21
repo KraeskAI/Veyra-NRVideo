@@ -1474,6 +1474,13 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
   add_executable(veyra_sr_quality_tests tests/integration/SrQualityTests.cpp)
   target_compile_features(veyra_sr_quality_tests PRIVATE cxx_std_20)
   target_link_libraries(veyra_sr_quality_tests PRIVATE veyra_engine)
+  # Compression restoration reaches every consumer ahead of SR (single NIS, mixed double SR with a reduction, monitor-reduced
+  # preview): output pixels, needs a D3D12 adapter and the staged shaders. Argument: a private output directory.
+  add_executable(veyra_compression_restore_routing_tests tests/integration/CompressionRestoreRoutingTests.cpp)
+  target_compile_features(veyra_compression_restore_routing_tests PRIVATE cxx_std_20)
+  target_include_directories(veyra_compression_restore_routing_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
+  target_compile_definitions(veyra_compression_restore_routing_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(veyra_compression_restore_routing_tests PRIVATE veyra_engine)
   add_executable(veyra_experimental_backend_tests tests/integration/ExperimentalBackendTests.cpp)
   target_compile_features(veyra_experimental_backend_tests PRIVATE cxx_std_20)
   target_include_directories(veyra_experimental_backend_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})

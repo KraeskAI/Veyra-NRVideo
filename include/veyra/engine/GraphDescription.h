@@ -2,6 +2,7 @@
 #include <cmath>
 #include "veyra/engine/EnhancementSettings.h"
 #include "veyra/engine/ExportFeaturePolicy.h"
+#include "veyra/engine/SrStagePlan.h"
 #include "veyra/pipeline/AmdFlowPyramid.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/pipeline/ResolutionPlan.h"
@@ -73,22 +74,6 @@ inline void describeBeauty(const EnhancementSettings& settings,pipeline::Enhance
     desc.beautyDetection=settings.beautyDetection;
 }
 
-struct StageRequest {
-    bool nr=false,sr=false,fg=false;
-    uint32_t fgMultiplier=2;
-    uint32_t width=0,height=0;
-    bool stillImage=false;   // image preview/processing: no NR-first order
-    bool exportJob=false;    // selected NR size, bounded AMD NR, no present-sink FG/NR-first order
-    bool nvidiaAdapter=true;
-    bool amdNr=false;        // AMD adapter: NR runs on the lmxxf runtime (no NGX)
-    // Raw capture-card or screen frames: nothing compressed for native-size RTX Video SR to repair.
-    bool uncompressedSource=false;
-    const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
-    bool amdAdapter=false;
-    bool liveSource=false; // capture, screen and console streams
-    pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
-};
-
 // UHD Deblur Ultra needs an established timing budget for the active preview
 // on NVIDIA. The RTX 5070 field hang leaves Ultra disabled at this size even
 // with budget headroom. Use the dimensions of each actual SDK evaluation.
@@ -124,26 +109,6 @@ inline bool applyPreviewDeblurFallback(const StageRequest& request,
     auto& lastQuality = desc.dualSr ? settings.dualSrQuality : settings.videoSrQuality;
     const bool last = reduce(lastQuality, lastInput, lastOutput);
     return first || last;
-}
-
-// Both passes must be supported by the graph adapter. FSR still requires a
-// video source. An inactive second pass keeps its saved settings.
-inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool amdAdapter=false,bool liveSource=false){
-    return s.dualSrEnabled&&!deblurVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.dualSrQuality)&&
-        videoSrRunsOn(s.videoSrQuality,nvidiaAdapter,amdAdapter)&&
-        videoSrRunsOn(s.dualSrQuality,nvidiaAdapter,amdAdapter)&&
-        videoSrAvailableForSource(s.videoSrQuality,stillImage,liveSource)&&
-        videoSrAvailableForSource(s.dualSrQuality,stillImage,liveSource)&&
-        !(stillImage&&(lowResolutionMotionSr(s.videoSrQuality)||lowResolutionMotionSr(s.dualSrQuality)));
-}
-inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool amdAdapter=false,bool liveSource=false){
-    return dualSrRuns(s,nvidiaAdapter,stillImage,amdAdapter,liveSource)?s.srPrescale:pipeline::SrPrescale::Off;
-}
-// Supersampling (user 2026-10-28): one RTX Video SR pass evaluates at its target
-// and the result is area-shrunk into srOutput before every later effect. Double
-// SR has its own second target, so the shrink is inactive there.
-inline pipeline::SrOutput runningSrOutput(const EnhancementSettings& s,bool nvidiaAdapter){
-    return nvidiaAdapter&&rtxVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.videoSrQuality)&&!s.dualSrEnabled?s.srOutput:pipeline::SrOutput::Target;
 }
 
 // Smart SR measures and inverts the source's own scaler, so nothing may change the
@@ -197,14 +162,12 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool boundedAmd=request.exportJob&&!request.stillImage&&request.amdNr&&
         currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd;
     const auto policy=request.exportJob?exportNrSizePolicy(settings.nrRuntime,settings.nrPolicy):settings.nrPolicy;
-    const bool srRequested=request.sr&&videoSrAvailableForSource(settings.videoSrQuality,request.stillImage,request.liveSource);
-    const bool nativeDeblur=srRequested&&request.nvidiaAdapter&&deblurVideoSr(settings.videoSrQuality);
-    const auto srSizing=nativeDeblur
-        ? (request.exportJob&&!request.stillImage?pipeline::SrSizing::SourceThenResize:pipeline::SrSizing::Source)
-        : pipeline::SrSizing::ScaleToTarget;
-    const auto srPrescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource);
-    const auto srOutput=nativeDeblur&&request.exportJob&&!settings.dualSrEnabled
-        ? settings.srOutput : runningSrOutput(settings,request.nvidiaAdapter);
+    const auto sizingDecision=srSizingDecision(request,settings);
+    const bool srRequested=sizingDecision.srRequested;
+    const bool nativeDeblur=sizingDecision.nativeDeblur;
+    const auto srSizing=sizingDecision.sizing;
+    const auto srPrescale=sizingDecision.prescale;
+    const auto srOutput=sizingDecision.output;
     if(!pipeline::Extent{request.width,request.height}.valid()||!pipeline::validSrTarget(settings.srTarget)||
        !pipeline::validNrSizePolicy(policy)||!pipeline::validSrPrescale(srPrescale)||!pipeline::validSrOutput(srOutput)){
         // ResolutionPlan::make throws for these inputs. Report the same
@@ -218,7 +181,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
-        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget,
+        sizingDecision.dualRuns,settings.dualSrTarget,
         request.stillImage||request.exportJob?pipeline::Extent{}:request.baseCap,srSizing);
     if(request.exportJob&&!request.stillImage)
         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
@@ -241,9 +204,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
         srOutput==pipeline::SrOutput::Target;
     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
-    const bool contentAwareDescaleAsked=settings.contentAwareDescale&&srRequested&&!request.stillImage&&!request.exportJob&&
-        !plan.dualSrApplied&&srOutput==pipeline::SrOutput::Target&&
-        (settings.videoSrQuality==kVideoSrFsr||settings.videoSrQuality==kVideoSrNis);
+    const bool contentAwareDescaleAsked=settings.contentAwareDescale&&
+        contentAwareDescaleBlock(request,settings,sizingDecision,plan.dualSrApplied)==DescaleBlock::None;
     const bool contentAwareDescaleBlocked=contentAwareDescaleAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
     const bool contentAwareDescale=contentAwareDescaleAsked&&!contentAwareDescaleBlocked;
     desc.smartSrBlocked=desc.smartSrBlocked||contentAwareDescaleBlocked;
@@ -253,7 +215,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.contentAwareDescale=contentAwareDescale&&desc.enableSr;
     desc.contentAwareDescaleRequested=settings.contentAwareDescale;
     desc.smartSrNativeCopy=(desc.smartSr||desc.contentAwareDescale)&&!plan.srApplied;
-    desc.compressionRestore=settings.compressionRestoreRuns(request.stillImage);
+    desc.compressionRestore=compressionRestoreRunsWith(settings,request.stillImage,desc.enableSr,currentVideoSrQuality(settings.videoSrQuality));
     desc.compressionRestoreStrength=desc.compressionRestore?std::clamp(settings.compressionRestoreStrength,0.0f,1.0f):0.0f;
     desc.hdrDetailRestore=settings.hdrDetailRestoreRuns();
     desc.hdrDetailRestoreStrength=desc.hdrDetailRestore?std::clamp(settings.hdrDetailRestoreStrength,0.0f,1.0f):0.0f;

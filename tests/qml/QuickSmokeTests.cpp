@@ -222,7 +222,7 @@ QtObject {
     property int compressionRestoreStrength: 50
     property bool hdrDetailRestore: false
     property int hdrDetailRestoreStrength: 50
-    property var researchStageStatus: ({descale: "", compression: "", hdrDetail: ""})
+    property var researchStageStatus: ({descaleAvailable: true, descale: "", compression: "", hdrDetail: ""})
     property int srPrescale: 3
     property int dualSrTargetIndex: 2
     property int fsrSrSharpness: 0

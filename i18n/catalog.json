@@ -19380,6 +19380,20 @@
    "tr": "Çift SR ya da SR sonrası küçültme açıkken kullanılmaz."
   },
   {
+   "zh": "双重超分正在生效时不使用。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "雙重超解析正在生效時不使用。",
+   "en": "Not used while double SR is running.",
+   "ja": "2段階超解像が動作している間は使用されません。",
+   "ko": "2단계 초해상도가 적용되는 동안에는 사용하지 않습니다.",
+   "es": "No se usa mientras el doble SR está en ejecución.",
+   "fr": "Non utilisée tant que la double SR est en cours d'exécution.",
+   "de": "Nicht verwendet, solange doppelte SR läuft.",
+   "pt-BR": "Não é usada enquanto a SR dupla está em execução.",
+   "ru": "Не используется, пока работает двойное SR.",
+   "tr": "Çift SR çalışırken kullanılmaz."
+  },
+  {
    "zh": "反转垂直轴",
    "src": "qml/ControllerMethodPage.qml",
    "zh-TW": "反轉垂直軸",
@@ -31502,6 +31516,20 @@
    "pt-BR": "Ajuste atual",
    "ru": "Текущий тюнинг",
    "tr": "Mevcut Ayar"
+  },
+  {
+   "zh": "当前超分算法不支持压缩伪影修复，此处理未运行。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "目前的超解析演算法不支援壓縮偽影修復，此處理未執行。",
+   "en": "The current SR algorithm does not support compression artifact repair, so this stage is not running.",
+   "ja": "現在の超解像アルゴリズムは圧縮アーティファクト修復に対応していないため、この処理は動作していません。",
+   "ko": "현재 초해상도 알고리즘은 압축 아티팩트 복원을 지원하지 않아 이 처리가 실행되지 않습니다.",
+   "es": "El algoritmo de SR actual no admite la reparación de artefactos de compresión, así que esta etapa no se ejecuta.",
+   "fr": "L'algorithme de SR actuel ne prend pas en charge la réparation des artefacts de compression ; cette étape n'est donc pas exécutée.",
+   "de": "Der aktuelle SR-Algorithmus unterstützt die Reparatur von Kompressionsartefakten nicht, daher läuft diese Stufe nicht.",
+   "pt-BR": "O algoritmo de SR atual não oferece suporte ao reparo de artefatos de compressão, então esta etapa não está em execução.",
+   "ru": "Текущий алгоритм SR не поддерживает исправление артефактов сжатия, поэтому эта обработка не выполняется.",
+   "tr": "Geçerli SR algoritması sıkıştırma artefaktı onarımını desteklemiyor; bu aşama çalışmıyor."
   },
   {
    "zh": "当前软件包未包含去隔行组件",
@@ -59840,6 +59868,20 @@
    "pt-BR": "Algo antes da SR altera a imagem (NR, redução de ruído, antisserrilhado ou beleza), por isso a SR inteligente não está em execução. Desligue ou mova para depois da SR.",
    "ru": "Перед SR есть обработка, которая меняет картинку (NR, шумоподавление, сглаживание или ретушь), поэтому умная SR не работает. Отключите её или переместите после SR.",
    "tr": "SR'den önceki bir şey görüntüyü değiştiriyor (NR, gürültü azaltma, kenar yumuşatma ya da güzelleştirme), bu yüzden akıllı SR çalışmıyor. Onu kapatın ya da SR'den sonraya taşıyın."
+  },
+  {
+   "zh": "超分后缩回开启时不使用。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "超解析後縮回開啟時不使用。",
+   "en": "Not used while the shrink after SR is on.",
+   "ja": "超解像後の縮小がオンの間は使用されません。",
+   "ko": "초해상도 후 축소를 켜면 적용하지 않습니다.",
+   "es": "No se usa mientras la reducción tras la SR está activada.",
+   "fr": "Non utilisée tant que la réduction après la SR est activée.",
+   "de": "Nicht verwendet, solange das Verkleinern nach der SR aktiv ist.",
+   "pt-BR": "Não é usada enquanto a redução depois da SR estiver ligada.",
+   "ru": "Не используется, пока включено уменьшение после SR.",
+   "tr": "SR sonrası küçültme açıkken kullanılmaz."
   },
   {
    "zh": "超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。",
