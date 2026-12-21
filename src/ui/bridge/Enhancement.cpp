@@ -187,6 +187,7 @@ int unitToPercent(float unit) { return int(std::lround(std::clamp(unit, 0.0f, 1.
 bool QmlPlayerBridge::commitResearchSetting(engine::EnhancementSettings s, const char* key, const QVariant& value) {
     if (!impl_->commit(std::move(s))) {
         veyra::log::warn("ui-research", std::string("engine refused research setting ") + key);
+        emit notice(tr("引擎未接受此设置，已保持原状"), true);
         return false;
     }
     impl_->prefs[QLatin1String(key)] = value;
@@ -201,6 +202,7 @@ void QmlPlayerBridge::setContentAwareDescale(bool enabled) {
     if (s.contentAwareDescale == enabled) return;
     if (enabled && !fsrOrNisSr(s)) {
         veyra::log::warn("ui-research", "content-aware descale needs FSR or NIS super resolution");
+        emit notice(tr("需要 FSR 3.1 或 NIS 超分"), true);
         return;
     }
     s.contentAwareDescale = enabled;

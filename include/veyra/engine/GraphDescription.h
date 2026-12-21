@@ -244,7 +244,9 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     const bool contentAwareDescaleAsked=settings.contentAwareDescale&&srRequested&&!request.stillImage&&!request.exportJob&&
         !plan.dualSrApplied&&srOutput==pipeline::SrOutput::Target&&
         (settings.videoSrQuality==kVideoSrFsr||settings.videoSrQuality==kVideoSrNis);
-    const bool contentAwareDescale=contentAwareDescaleAsked&&!smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
+    const bool contentAwareDescaleBlocked=contentAwareDescaleAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
+    const bool contentAwareDescale=contentAwareDescaleAsked&&!contentAwareDescaleBlocked;
+    desc.smartSrBlocked=desc.smartSrBlocked||contentAwareDescaleBlocked;
     const bool nativeVideoRestore=nativeDeblur||smartSr||contentAwareDescale;
     desc.enableSr=(plan.srApplied||nativeVideoRestore)&&videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter);
     desc.smartSr=smartSr&&desc.enableSr;

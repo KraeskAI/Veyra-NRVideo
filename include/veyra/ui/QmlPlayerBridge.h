@@ -526,12 +526,14 @@ class QmlPlayerBridge : public QObject {
     // Smart SR (EnhancementSettings::smartSr): render detection for one standard RTX Video SR pass.
     Q_PROPERTY(bool smartSr READ smartSr WRITE setSmartSr NOTIFY settingsChanged)
     // AMD research stages (docs/AMD_M6_EXPERIMENTAL_INTEGRATION_2026-12-21.md): every switch is off by default,
-    // is kept in the shell preferences and has no QML control in the standard build. Strengths are percentages.
+    // is kept in the shell preferences and is shown in ResearchStageEditor.qml. Strengths are percentages.
     Q_PROPERTY(bool contentAwareDescale READ contentAwareDescale WRITE setContentAwareDescale NOTIFY settingsChanged)
     Q_PROPERTY(bool compressionRestore READ compressionRestore WRITE setCompressionRestore NOTIFY settingsChanged)
     Q_PROPERTY(int compressionRestoreStrength READ compressionRestoreStrength WRITE setCompressionRestoreStrength NOTIFY settingsChanged)
     Q_PROPERTY(bool hdrDetailRestore READ hdrDetailRestore WRITE setHdrDetailRestore NOTIFY settingsChanged)
     Q_PROPERTY(int hdrDetailRestoreStrength READ hdrDetailRestoreStrength WRITE setHdrDetailRestoreStrength NOTIFY settingsChanged)
+    // Why a switched-on research stage is not in effect right now, or what it is doing: {descale, compression, hdrDetail} -> text.
+    Q_PROPERTY(QVariantMap researchStageStatus READ researchStageStatus NOTIFY mediaStateChanged)
     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
@@ -828,6 +830,7 @@ public:
     QString srStageNote() const;
     bool srUnscaled4kNotice() const;
     QString smartSrStatus() const;
+    QVariantMap researchStageStatus() const;
     bool smartSrRunning() const;
     double queuedFrames() const;
     bool queuedFramesKnown() const;

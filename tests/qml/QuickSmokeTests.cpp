@@ -216,6 +216,13 @@ QtObject {
     property int srOutput: 0
     property bool smartSr: false
     property string smartSrStatus: ""
+    property bool srEnabled: true
+    property bool contentAwareDescale: false
+    property bool compressionRestore: false
+    property int compressionRestoreStrength: 50
+    property bool hdrDetailRestore: false
+    property int hdrDetailRestoreStrength: 50
+    property var researchStageStatus: ({descale: "", compression: "", hdrDetail: ""})
     property int srPrescale: 3
     property int dualSrTargetIndex: 2
     property int fsrSrSharpness: 0
@@ -317,6 +324,8 @@ QtObject {
             QStringLiteral("qml/Veyra/TopDock.qml"))), "VeyraTest", 1, 0, "TopDock");
         qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
             QStringLiteral("qml/Veyra/SrStageEditor.qml"))), "VeyraTest", 1, 0, "SrStageEditor");
+        qmlRegisterType(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(
+            QStringLiteral("qml/Veyra/ResearchStageEditor.qml"))), "VeyraTest", 1, 0, "ResearchStageEditor");
     }
 };
 

@@ -2191,6 +2191,20 @@ static void testSmartSr(){
         describeStages(r, m6Ngx, dNgx);
         check(dNgx.contentAwareDescaleRequested && !dNgx.contentAwareDescale,
               "M6: a descale request the SR backend cannot serve is remembered as requested, not as running");
+        auto m6Blocked = m6Base;
+        m6Blocked.videoSrQuality = kVideoSrFsr;
+        m6Blocked.contentAwareDescale = true;
+        m6Blocked.videoDenoiseEnabled = true;
+        pipeline::EnhanceGraphDesc dBlocked;
+        describeStages(r, m6Blocked, dBlocked);
+        check(dBlocked.contentAwareDescaleRequested && !dBlocked.contentAwareDescale && dBlocked.smartSrBlocked && !dBlocked.smartSr,
+              "M6: a stage ahead of SR that blocks content-aware descale is reported as blocked, not silently dropped");
+        auto m6Clear = m6Blocked;
+        m6Clear.videoDenoiseEnabled = false;
+        pipeline::EnhanceGraphDesc dClear;
+        describeStages(r, m6Clear, dClear);
+        check(dClear.contentAwareDescale && !dClear.smartSrBlocked,
+              "M6: without a blocking stage content-aware descale runs and nothing is reported blocked");
         pipeline::EnhanceGraphDesc dOff;
         describeStages(r, m6Base, dOff);
         check(!dOff.contentAwareDescaleRequested && !dOff.compressionRestore && !dOff.hdrDetailRestore,

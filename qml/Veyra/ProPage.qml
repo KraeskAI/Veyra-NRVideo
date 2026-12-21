@@ -2073,6 +2073,24 @@ VPage {
 
                         }
 
+                        // AMD research stages: content-aware descale, compression and HDR detail restoration.
+                        // All off by default; the card summary names what is switched on.
+                        VAccordion {
+                            id: researchCard
+                            objectName: "list-research"
+                            Layout.fillWidth: true
+                            glyph: "wand"
+                            hue: "#F2A65A"
+                            title: qsTr("实验性画质处理")
+                            enabledSwitch: false
+                            readonly property var enabledStages: [
+                                veyra.contentAwareDescale ? qsTr("内容感知逆缩放") : "",
+                                veyra.compressionRestore ? qsTr("压缩伪影修复") : "",
+                                veyra.hdrDetailRestore ? qsTr("HDR 细节还原") : ""].filter(t => t.length > 0)
+                            summary: enabledStages.length > 0 ? enabledStages.join(" · ") : qsTr("已关闭")
+                            ResearchStageEditor { Layout.fillWidth: true; namePrefix: "list" }
+                        }
+
                         // RTX Video HDR: SDR -> HDR before frame generation. Runs
                         // only on an HDR display path; the status says why not.
                         VAccordion {

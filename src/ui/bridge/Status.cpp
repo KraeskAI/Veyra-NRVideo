@@ -171,6 +171,31 @@ QString QmlPlayerBridge::smartSrStatus() const {
     if (!s.smartSrSettled) return tr("正在检测渲染分辨率…");
     return tr("画面不是放大输出，按原画面处理");
 }
+// The AMD research stages as the settings and the running graph have them: empty when a stage is off or doing
+// its work, otherwise the reason it has no effect right now. Same predicates as describeStages().
+QVariantMap QmlPlayerBridge::researchStageStatus() const {
+    const auto& s = impl_->snapshot;
+    const auto& want = settings();
+    QVariantMap out;
+    QString descale;
+    if (want.contentAwareDescale) {
+        const bool spatial = want.videoSrQuality == engine::kVideoSrFsr || want.videoSrQuality == engine::kVideoSrNis;
+        if (!want.sr) descale = tr("需要先开启超分");
+        else if (!spatial) descale = tr("需要 FSR 3.1 或 NIS 超分");
+        else if (want.dualSrEnabled) descale = tr("双重超分或超分后缩回开启时不使用。");
+        else if (s.image) descale = tr("静态图片不使用此处理");
+        else if (s.running && s.smartSrBlocked)
+            descale = tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），内容感知逆缩放未运行；请关闭，或移到超分之后。");
+        else if (s.running && !s.applying) descale = smartSrStatus();
+    }
+    out[QStringLiteral("descale")] = descale;
+    out[QStringLiteral("compression")] = !want.compressionRestore ? QString{}
+        : want.compressionRestoreStrength <= 0.0f ? tr("强度为 0 时不运行")
+        : s.image ? tr("静态图片不使用此处理") : QString{};
+    out[QStringLiteral("hdrDetail")] = !want.hdrDetailRestore ? QString{}
+        : want.hdrDetailRestoreStrength <= 0.0f ? tr("强度为 0 时不运行") : QString{};
+    return out;
+}
 double QmlPlayerBridge::queuedFrames() const {
     // Valid output opportunities held by presenter jobs, not cumulative skips
     // and not the OS/display queue. Zero is meaningful only with a live window.

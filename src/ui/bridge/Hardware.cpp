@@ -157,6 +157,11 @@ static QVariantMap scanEffectCapabilities() {
     }
     add(srId(engine::kVideoSrNis), H::CrossVendor, exists(shaders / "NisSdr.dxil") && exists(shaders / "NisHdr.dxil"),
         QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    // AMD research stages (docs/AMD_M6_...): vendor-neutral compute shaders, so the gate is a hardware D3D12 device plus the compiled shaders.
+    add("research-descale", H::CrossVendor, exists(shaders / "SmartSrReduce.dxil") && exists(shaders / "SmartSrProbeReduce.dxil") && exists(shaders / "SmartSrProbeResidual.dxil"),
+        QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    add("research-compression", H::CrossVendor, exists(shaders / "CompressionRestore.dxil"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
+    add("research-hdr-detail", H::CrossVendor, exists(shaders / "HdrDetailRestore.dxil"), QObject::tr("需要支持 DirectX 12 的硬件显卡"));
     add(srId(engine::kVideoSrAmf10), H::AmdFrc, gfx::AmfVideoSrBackend::available(),
         QObject::tr("需要 AMD 显卡（驱动自带 AMF 运行库）"));
     const bool anrInstalled = ngx::AnrProvider::available(nr.wstring());

@@ -83,8 +83,21 @@ int main(int argc, char** argv) {
         check(bridge->compressionRestore() && bridge->compressionRestoreStrength() == 80 &&
               bridge->hdrDetailRestore() && bridge->hdrDetailRestoreStrength() == 30 && !bridge->contentAwareDescale(),
               "a restart restores the stages the user switched on");
+        const auto status = bridge->researchStageStatus();
+        check(status.value(QStringLiteral("descale")).toString().isEmpty() && status.value(QStringLiteral("compression")).toString().isEmpty() &&
+              status.value(QStringLiteral("hdrDetail")).toString().isEmpty(),
+              "an idle bridge reports nothing to explain for stages that can run");
+        bridge->setCompressionRestoreStrength(0);
+        bridge->setHdrDetailRestoreStrength(0);
+        const auto zero = bridge->researchStageStatus();
+        check(!zero.value(QStringLiteral("compression")).toString().isEmpty() && !zero.value(QStringLiteral("hdrDetail")).toString().isEmpty(),
+              "a stage switched on at strength 0 says it is not running");
+        bridge->setCompressionRestoreStrength(80);
+        bridge->setHdrDetailRestoreStrength(30);
         bridge->setCompressionRestore(false);
         bridge->setHdrDetailRestore(false);
+        check(bridge->researchStageStatus().value(QStringLiteral("compression")).toString().isEmpty(),
+              "a stage that is off has nothing to explain");
         check(!readPrefs(profile).value(QStringLiteral("researchCompressionRestore")).toBool(true) &&
               !readPrefs(profile).value(QStringLiteral("researchHdrDetailRestore")).toBool(true),
               "switching a stage off is stored");

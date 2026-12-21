@@ -4537,6 +4537,20 @@
    "tr": "HDR kareler kolay paylaşım ve görüntüleme için BT.2390 ile otomatik ton eşlenip PNG olarak kaydedilir; SDR kareler yine PNG olarak kaydedilir."
   },
   {
+   "zh": "HDR 细节还原",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "HDR 細節還原",
+   "en": "HDR detail restoration",
+   "ja": "HDR ディテール復元",
+   "ko": "HDR 디테일 복원",
+   "es": "Restauración de detalle HDR",
+   "fr": "Restauration des détails HDR",
+   "de": "HDR-Detailwiederherstellung",
+   "pt-BR": "Restauro de detalhe HDR",
+   "ru": "Восстановление деталей HDR",
+   "tr": "HDR ayrıntı geri kazanımı"
+  },
+  {
    "zh": "HDR 补帧闪黑兼容",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "HDR 補幀閃黑相容",
@@ -14492,6 +14506,20 @@
    "tr": "Onar"
   },
   {
+   "zh": "修复强度",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "修復強度",
+   "en": "Repair strength",
+   "ja": "修復の強さ",
+   "ko": "복원 강도",
+   "es": "Intensidad de reparación",
+   "fr": "Intensité de réparation",
+   "de": "Reparaturstärke",
+   "pt-BR": "Intensidade do reparo",
+   "ru": "Сила восстановления",
+   "tr": "Onarım gücü"
+  },
+  {
    "zh": "修复组件",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "修復元件",
@@ -15947,6 +15975,20 @@
    "pt-BR": "O brilho do conteúdo excede muito a capacidade de visualização",
    "ru": "Яркость контента намного превышает возможности отображения",
    "tr": "İçerik parlaklığı ekranın kapasitesini çok aşıyor"
+  },
+  {
+   "zh": "内容感知逆缩放",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "內容感知逆縮放",
+   "en": "Content-aware descale",
+   "ja": "コンテンツ適応逆スケーリング",
+   "ko": "콘텐츠 인식 역스케일링",
+   "es": "Reescalado inverso adaptativo",
+   "fr": "Mise à l'échelle inverse adaptative",
+   "de": "Inhaltsbewusste Rückskalierung",
+   "pt-BR": "Reescalonamento inverso adaptativo",
+   "ru": "Контентно-зависимое обратное масштабирование",
+   "tr": "İçeriğe duyarlı ters ölçekleme"
   },
   {
    "zh": "内容：两头极端",
@@ -18481,6 +18523,20 @@
    "pt-BR": "Limite seguro de escurecimento (EV)",
    "ru": "Предел затемнения (EV)",
    "tr": "Karartma Güvenlik Üst Sınırı (EV)"
+  },
+  {
+   "zh": "压缩伪影修复",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "壓縮偽影修復",
+   "en": "Compression artifact repair",
+   "ja": "圧縮アーティファクト修復",
+   "ko": "압축 아티팩트 복원",
+   "es": "Reparación de artefactos de compresión",
+   "fr": "Réparation des artefacts de compression",
+   "de": "Kompressionsartefakte reparieren",
+   "pt-BR": "Reparo de artefatos de compressão",
+   "ru": "Устранение артефактов сжатия",
+   "tr": "Sıkıştırma artefaktı onarımı"
   },
   {
    "zh": "原厂均衡",
@@ -21872,6 +21928,20 @@
    "tr": "Son NR katmanından sonra değişmeyen pikselleri sabitle."
   },
   {
+   "zh": "在最终输出前按感知亮度恢复细节，避免光晕和高光、暗部溢出；HDR10 与 SDR 都可使用。",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "在最終輸出前按感知亮度恢復細節，避免光暈和高光、暗部溢出；HDR10 與 SDR 都可使用。",
+   "en": "Restores detail by perceived brightness just before output, avoiding halos and highlight or shadow clipping. Works on HDR10 and SDR.",
+   "ja": "最終出力の直前に知覚輝度に基づいてディテールを復元し、ハロやハイライト・暗部の飛びを避けます。HDR10 と SDR の両方で使えます。",
+   "ko": "최종 출력 직전에 지각 밝기를 기준으로 디테일을 복원하며, 후광과 밝은 곳·어두운 곳의 뭉개짐을 막습니다. HDR10과 SDR 모두 사용할 수 있습니다.",
+   "es": "Restaura el detalle según el brillo percibido justo antes de la salida, evitando halos y recortes en luces o sombras. Funciona con HDR10 y SDR.",
+   "fr": "Restaure les détails selon la luminosité perçue juste avant la sortie, en évitant halos et écrêtage des hautes lumières ou des ombres. Fonctionne en HDR10 et SDR.",
+   "de": "Stellt Details nach wahrgenommener Helligkeit kurz vor der Ausgabe wieder her und vermeidet Halos sowie ausgefressene Lichter oder Schatten. Funktioniert mit HDR10 und SDR.",
+   "pt-BR": "Restaura o detalhe pelo brilho percebido logo antes da saída, evitando halos e cortes em realces ou sombras. Funciona em HDR10 e SDR.",
+   "ru": "Восстанавливает детали по воспринимаемой яркости непосредственно перед выводом, избегая ореолов и потери света и теней. Работает с HDR10 и SDR.",
+   "tr": "Çıkıştan hemen önce algılanan parlaklığa göre ayrıntıyı geri kazandırır; halo ile açık veya koyu bölgelerde kırpılmayı önler. HDR10 ve SDR ile çalışır."
+  },
+  {
    "zh": "在本机运行，字幕文本留在本机。",
    "src": "qml/LiveTranslationDialog.qml",
    "zh-TW": "在本機執行，字幕文字留在本機。",
@@ -22052,6 +22122,20 @@
    "pt-BR": "Mostra os FPS enviados, os FPS de exibição e o 1% Low real no vídeo (no modo Permitir tearing ou XeSS, os FPS de exibição e o 1% Low mostram --). Pressione %1 em tela cheia para alternar.",
    "ru": "Показывает FPS передачи, реальный FPS экрана и реальный 1% Low поверх видео (в режиме «Разрешить разрывы кадра» или XeSS экранный FPS и 1% Low показывают --). В полноэкранном режиме нажмите %1 для переключения.",
    "tr": "Videoda gönderim FPS, ekran FPS ve gerçek ekran 1% Low değerlerini gösterir (Yırtılmaya izin ver veya XeSS modunda ekran FPS ve 1% Low -- olur). Tam ekranda açıp kapatmak için %1 tuşuna basın."
+  },
+  {
+   "zh": "在超分之前去除视频压缩产生的方块边界和边缘蚊噪，保留画面噪点与字幕、界面的锐利边缘。仅用于视频和实时画面。",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "在超解析之前去除視訊壓縮產生的方塊邊界和邊緣蚊噪，保留畫面噪點與字幕、介面的銳利邊緣。僅用於影片和即時畫面。",
+   "en": "Before super resolution, removes the block edges and edge mosquito noise that video compression leaves, while keeping film grain and the sharp edges of subtitles and interface. Video and live pictures only.",
+   "ja": "超解像の前に、動画圧縮で生じるブロック境界とエッジ周辺のモスキートノイズを除去し、フィルムグレインや字幕・UI の鮮明なエッジは保持します。動画とライブ映像のみ対象です。",
+   "ko": "초해상도 전에 영상 압축으로 생긴 블록 경계와 가장자리 모스키토 노이즈를 제거하고, 필름 그레인과 자막·인터페이스의 선명한 가장자리는 유지합니다. 동영상과 실시간 화면에만 적용됩니다.",
+   "es": "Antes de la superresolución elimina los bordes de bloque y el ruido de mosquito que deja la compresión de vídeo, conservando el grano y los bordes nítidos de subtítulos e interfaz. Solo para vídeo e imagen en directo.",
+   "fr": "Avant la super-résolution, supprime les bords de blocs et le bruit de moustique laissés par la compression vidéo, tout en conservant le grain et les contours nets des sous-titres et de l'interface. Vidéo et image en direct uniquement.",
+   "de": "Entfernt vor der Superauflösung Blockkanten und Mückenrauschen der Videokompression und erhält Filmkorn sowie scharfe Kanten von Untertiteln und Oberfläche. Nur für Video und Live-Bild.",
+   "pt-BR": "Antes da super-resolução, remove as bordas de bloco e o ruído de mosquito deixados pela compressão de vídeo, preservando o grão e as bordas nítidas de legendas e interface. Apenas para vídeo e imagem em direto.",
+   "ru": "Перед суперразрешением убирает блочные границы и «москитный» шум от сжатия видео, сохраняя зерно и чёткие края субтитров и интерфейса. Только для видео и живого изображения.",
+   "tr": "Süper çözünürlükten önce video sıkıştırmasının bıraktığı blok kenarlarını ve sivrisinek gürültüsünü giderir; gren ile altyazı ve arayüzün keskin kenarlarını korur. Yalnızca video ve canlı görüntü içindir."
   },
   {
    "zh": "在首页打开「采集卡」，进入 HDMI 画面的采集设置。",
@@ -24504,6 +24588,20 @@
    "tr": "Canlı güncelleme · Yeniden oluşturma yok"
   },
   {
+   "zh": "实时生效，无需重建；调到 0 等同关闭。",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "即時生效，無需重建；調到 0 等同關閉。",
+   "en": "Applies live without a rebuild; 0 is the same as off.",
+   "ja": "リアルタイムで反映され、再構築は不要です。0 はオフと同じです。",
+   "ko": "실시간으로 적용되며 재구성이 필요 없습니다. 0은 끄기와 같습니다.",
+   "es": "Se aplica en directo sin reconstruir; 0 equivale a desactivado.",
+   "fr": "S'applique en direct sans reconstruction ; 0 équivaut à désactivé.",
+   "de": "Wirkt sofort ohne Neuaufbau; 0 entspricht Aus.",
+   "pt-BR": "Aplica-se em tempo real sem reconstruir; 0 equivale a desativado.",
+   "ru": "Применяется сразу, без перестройки; 0 равно выключению.",
+   "tr": "Yeniden oluşturmadan anında uygulanır; 0, kapalı ile aynıdır."
+  },
+  {
    "zh": "实时画质管线",
    "src": "qml/ProPage.qml",
    "zh-TW": "即時畫質管線",
@@ -24768,6 +24866,34 @@
    "pt-BR": "FG local experimental (2X–6X) com mais fantasmas — apenas alternativa",
    "ru": "Экспериментальный локальный FG (2X–6X) с заметными шлейфами — только как запасной",
    "tr": "Daha fazla gölgelenme içeren deneysel yerel FG (2X–6X) — yalnızca yedek seçenek"
+  },
+  {
+   "zh": "实验性画质处理",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "實驗性畫質處理",
+   "en": "Experimental picture processing",
+   "ja": "実験的な画質処理",
+   "ko": "실험적 화질 처리",
+   "es": "Procesamiento de imagen experimental",
+   "fr": "Traitement d'image expérimental",
+   "de": "Experimentelle Bildverarbeitung",
+   "pt-BR": "Processamento de imagem experimental",
+   "ru": "Экспериментальная обработка изображения",
+   "tr": "Deneysel görüntü işleme"
+  },
+  {
+   "zh": "实验性画质处理：默认全部关闭，仅在需要时开启。",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "實驗性畫質處理：預設全部關閉，僅在需要時開啟。",
+   "en": "Experimental picture processing: everything is off by default; turn on only what you need.",
+   "ja": "実験的な画質処理：すべて初期状態ではオフです。必要なものだけオンにしてください。",
+   "ko": "실험적 화질 처리: 기본값은 모두 꺼짐이며 필요할 때만 켜세요.",
+   "es": "Procesamiento de imagen experimental: todo está desactivado por defecto; activa solo lo que necesites.",
+   "fr": "Traitement d'image expérimental : tout est désactivé par défaut ; n'activez que ce dont vous avez besoin.",
+   "de": "Experimentelle Bildverarbeitung: Standardmäßig ist alles aus; schalte nur ein, was du brauchst.",
+   "pt-BR": "Processamento de imagem experimental: tudo vem desativado por padrão; ative apenas o que precisar.",
+   "ru": "Экспериментальная обработка изображения: по умолчанию всё выключено, включайте только нужное.",
+   "tr": "Deneysel görüntü işleme: varsayılan olarak hepsi kapalıdır; yalnızca ihtiyacınız olanı açın."
   },
   {
    "zh": "实验性：只对 Profile 7 双层片源生效，且多数帧因增强层解码失败会退回基础层；关闭则强制只用基础层（重新打开文件后应用）",
@@ -30160,6 +30286,20 @@
    "tr": "Motor modu kabul etmedi; mevcut yapılandırma değişmedi"
   },
   {
+   "zh": "引擎未接受此设置，已保持原状",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "引擎未接受此設定，已保持原狀",
+   "en": "The engine did not accept this setting; it was left unchanged",
+   "ja": "エンジンがこの設定を受け付けなかったため、変更されていません",
+   "ko": "엔진이 이 설정을 받아들이지 않아 그대로 유지했습니다",
+   "es": "El motor no aceptó este ajuste; se dejó sin cambios",
+   "fr": "Le moteur n'a pas accepté ce réglage ; il reste inchangé",
+   "de": "Die Engine hat diese Einstellung nicht übernommen; sie bleibt unverändert",
+   "pt-BR": "O motor não aceitou esta configuração; ela foi mantida como estava",
+   "ru": "Движок не принял эту настройку; она оставлена без изменений",
+   "tr": "Motor bu ayarı kabul etmedi; ayar değiştirilmedi"
+  },
+  {
    "zh": "引擎未接受画面边缘修补，原设置保留",
    "src": "src/ui/bridge/FrameGeneration.cpp",
    "zh-TW": "引擎未接受畫面邊緣修補，已保留原設定",
@@ -30410,6 +30550,20 @@
    "pt-BR": "Intensidade ",
    "ru": "Сила ",
    "tr": "Güç "
+  },
+  {
+   "zh": "强度为 0 时不运行",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "強度為 0 時不執行",
+   "en": "Does not run at strength 0",
+   "ja": "強度が 0 のときは動作しません",
+   "ko": "강도가 0이면 실행되지 않습니다",
+   "es": "No se ejecuta con intensidad 0",
+   "fr": "Ne s'exécute pas avec une intensité de 0",
+   "de": "Läuft bei Stärke 0 nicht",
+   "pt-BR": "Não é executado com intensidade 0",
+   "ru": "При силе 0 не работает",
+   "tr": "Güç 0 iken çalışmaz"
   },
   {
    "zh": "强暗部 / 高光通透",
@@ -46850,6 +47004,20 @@
    "tr": "Konsollar genellikle 1080p veya 1440p bir görüntüyü 4K çıkışa büyütür. Açıkken gerçek işleme çözünürlüğü algılanır, görüntü tam olarak ona geri döndürülür ve ardından süper çözünürlük uygulanır; yerel görüntüler normal işlenir. Canlı video, SDR ve HDR10 için. Liste modunda kenar yumuşatma SR'den sonra çalışır."
   },
   {
+   "zh": "游戏机常把 1080p、720p 的画面放大后输出。开启后检测实际渲染分辨率，先还原再用 FSR 或 NIS 超分；原生画面和带噪点的片源照常处理。需要 FSR 3.1 或 NIS 超分。",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "遊戲機常把 1080p、720p 的畫面放大後輸出。開啟後偵測實際渲染解析度，先還原再用 FSR 或 NIS 超解析；原生畫面和帶噪點的片源照常處理。需要 FSR 3.1 或 NIS 超解析。",
+   "en": "Consoles often upscale a 1080p or 720p picture before output. When on, the real render resolution is detected, undone, and then enlarged with FSR or NIS; native pictures and grainy sources are processed as usual. Needs FSR 3.1 or NIS super resolution.",
+   "ja": "ゲーム機は 1080p や 720p の映像を拡大して出力することがあります。オンにすると実際のレンダリング解像度を検出して元に戻し、FSR または NIS で拡大します。ネイティブ映像やノイズの多い映像は通常どおり処理されます。FSR 3.1 または NIS 超解像が必要です。",
+   "ko": "게임 콘솔은 1080p, 720p 화면을 확대해서 출력하는 경우가 많습니다. 켜면 실제 렌더 해상도를 감지해 되돌린 뒤 FSR 또는 NIS로 확대합니다. 원본 화면과 노이즈가 있는 영상은 평소처럼 처리됩니다. FSR 3.1 또는 NIS 초해상도가 필요합니다.",
+   "es": "Las consolas suelen ampliar una imagen de 1080p o 720p antes de la salida. Al activarlo se detecta la resolución de render real, se deshace la ampliación y se vuelve a ampliar con FSR o NIS; las imágenes nativas y las fuentes con grano se procesan como siempre. Requiere superresolución FSR 3.1 o NIS.",
+   "fr": "Les consoles agrandissent souvent une image 1080p ou 720p avant la sortie. Activée, cette option détecte la résolution de rendu réelle, annule l'agrandissement puis agrandit avec FSR ou NIS ; les images natives et les sources granuleuses sont traitées comme d'habitude. Nécessite la super-résolution FSR 3.1 ou NIS.",
+   "de": "Konsolen skalieren ein 1080p- oder 720p-Bild oft vor der Ausgabe hoch. Eingeschaltet wird die tatsächliche Render-Auflösung erkannt, zurückgerechnet und dann mit FSR oder NIS vergrößert; native Bilder und körnige Quellen werden wie gewohnt verarbeitet. Benötigt FSR 3.1 oder NIS Superauflösung.",
+   "pt-BR": "Consoles costumam ampliar uma imagem de 1080p ou 720p antes da saída. Ao ativar, a resolução de renderização real é detetada, a ampliação é desfeita e depois a imagem é ampliada com FSR ou NIS; imagens nativas e fontes com grão são processadas normalmente. Requer super-resolução FSR 3.1 ou NIS.",
+   "ru": "Консоли часто увеличивают картинку 1080p или 720p перед выводом. При включении определяется реальное разрешение рендера, увеличение отменяется, затем картинка увеличивается через FSR или NIS; нативные кадры и источники с зерном обрабатываются как обычно. Нужно суперразрешение FSR 3.1 или NIS.",
+   "tr": "Konsollar çıkıştan önce 1080p veya 720p görüntüyü sık sık büyütür. Açıldığında gerçek render çözünürlüğü algılanır, büyütme geri alınır ve görüntü FSR veya NIS ile büyütülür; yerel görüntüler ve gren içeren kaynaklar her zamanki gibi işlenir. FSR 3.1 veya NIS süper çözünürlük gerekir."
+  },
+  {
    "zh": "游戏校准",
    "src": "qml/ControllerFeelPage.qml",
    "zh-TW": "遊戲校正",
@@ -59646,6 +59814,20 @@
    "tr": "SR 4K · NR 1 katman · FG 2X"
   },
   {
+   "zh": "超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），内容感知逆缩放未运行；请关闭，或移到超分之后。",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "超解析之前有會改動畫面的處理（NR、降噪、抗鋸齒或美顏），內容感知逆縮放未執行；請關閉，或移到超解析之後。",
+   "en": "A stage ahead of super resolution changes the picture (NR, denoise, anti-aliasing or beauty), so content-aware descale is not running. Turn it off or move it after super resolution.",
+   "ja": "超解像の前に映像を変更する処理（NR、ノイズ除去、アンチエイリアス、ビューティー）があるため、コンテンツ適応逆スケーリングは動作していません。オフにするか、超解像の後ろへ移してください。",
+   "ko": "초해상도 앞에 화면을 바꾸는 처리(NR, 노이즈 제거, 안티에일리어싱, 뷰티)가 있어 콘텐츠 인식 역스케일링이 실행되지 않습니다. 끄거나 초해상도 뒤로 옮기세요.",
+   "es": "Hay una etapa antes de la superresolución que cambia la imagen (NR, reducción de ruido, antialiasing o belleza), por lo que el reescalado inverso adaptativo no se ejecuta. Desactívala o muévela después de la superresolución.",
+   "fr": "Une étape avant la super-résolution modifie l'image (NR, débruitage, anticrénelage ou beauté) : la mise à l'échelle inverse adaptative ne s'exécute pas. Désactivez-la ou placez-la après la super-résolution.",
+   "de": "Vor der Superauflösung läuft ein Schritt, der das Bild verändert (NR, Entrauschen, Kantenglättung oder Beauty); die inhaltsbewusste Rückskalierung läuft deshalb nicht. Schalte sie aus oder verschiebe sie hinter die Superauflösung.",
+   "pt-BR": "Há uma etapa antes da super-resolução que altera a imagem (NR, redução de ruído, antisserrilhado ou beleza), por isso o reescalonamento inverso adaptativo não é executado. Desative-o ou mova-o para depois da super-resolução.",
+   "ru": "Перед суперразрешением есть этап, меняющий изображение (NR, шумоподавление, сглаживание или «красота»), поэтому контентно-зависимое обратное масштабирование не работает. Отключите его или переместите после суперразрешения.",
+   "tr": "Süper çözünürlükten önce görüntüyü değiştiren bir aşama var (NR, gürültü azaltma, kenar yumuşatma veya güzellik); bu yüzden içeriğe duyarlı ters ölçekleme çalışmıyor. Kapatın veya süper çözünürlükten sonraya taşıyın."
+  },
+  {
    "zh": "超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），智能超分未运行；请关闭，或移到超分之后。",
    "src": "src/ui/bridge/Status.cpp",
    "zh-TW": "超解析之前有會改動畫面的處理（NR、降噪、抗鋸齒或美顏），智慧超解析未執行；請關閉，或移到超解析之後。",
@@ -61590,6 +61772,20 @@
    "pt-BR": "Redefinir todas as configurações de imagem?",
    "ru": "Сбросить все настройки изображения?",
    "tr": "Tüm görüntü ayarları sıfırlansın mı?"
+  },
+  {
+   "zh": "还原强度",
+   "src": "qml/ResearchStageEditor.qml",
+   "zh-TW": "還原強度",
+   "en": "Restoration strength",
+   "ja": "復元の強さ",
+   "ko": "복원 강도",
+   "es": "Intensidad de restauración",
+   "fr": "Intensité de restauration",
+   "de": "Wiederherstellungsstärke",
+   "pt-BR": "Intensidade do restauro",
+   "ru": "Сила восстановления",
+   "tr": "Geri kazanım gücü"
   },
   {
    "zh": "还原画质、补帧与色彩设置",
@@ -65820,6 +66016,20 @@
    "tr": "AMD ekran kartı gerekir (AMD sürücüsündeki AMF çalışma zamanı)"
   },
   {
+   "zh": "需要 FSR 3.1 或 NIS 超分",
+   "src": "src/ui/bridge/Enhancement.cpp",
+   "zh-TW": "需要 FSR 3.1 或 NIS 超解析",
+   "en": "Needs FSR 3.1 or NIS super resolution",
+   "ja": "FSR 3.1 または NIS 超解像が必要です",
+   "ko": "FSR 3.1 또는 NIS 초해상도가 필요합니다",
+   "es": "Requiere superresolución FSR 3.1 o NIS",
+   "fr": "Nécessite la super-résolution FSR 3.1 ou NIS",
+   "de": "Benötigt FSR 3.1 oder NIS Superauflösung",
+   "pt-BR": "Requer super-resolução FSR 3.1 ou NIS",
+   "ru": "Требуется суперразрешение FSR 3.1 или NIS",
+   "tr": "FSR 3.1 veya NIS süper çözünürlük gerekir"
+  },
+  {
    "zh": "需要 NVIDIA RTX 30 / 40 / 50 或 AMD 显卡",
    "src": "src/ui/bridge/Hardware.cpp",
    "zh-TW": "需要 NVIDIA RTX 30 / 40 / 50 或 AMD 顯示卡",
@@ -65946,6 +66156,20 @@
    "tr": "Sunucu ekranında HDR'nin açık olması ve kodek olarak HEVC veya AV1 gerekir; bu PC'de donanımsal çözme gerekir"
   },
   {
+   "zh": "需要先开启超分",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "需要先開啟超解析",
+   "en": "Turn on super resolution first",
+   "ja": "先に超解像をオンにしてください",
+   "ko": "먼저 초해상도를 켜세요",
+   "es": "Activa primero la superresolución",
+   "fr": "Activez d'abord la super-résolution",
+   "de": "Schalte zuerst die Superauflösung ein",
+   "pt-BR": "Ative primeiro a super-resolução",
+   "ru": "Сначала включите суперразрешение",
+   "tr": "Önce süper çözünürlüğü açın"
+  },
+  {
    "zh": "需要先打开上面的 HDR 曲线，否则没有可移动的滚降",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "需要先開啟上面的 HDR 曲線，否則沒有可移動的滾降",
@@ -66056,6 +66280,20 @@
    "pt-BR": "Usa fluxo óptico · Estabiliza folhagem, grades e texto fino",
    "ru": "Через оптический поток · Стабилизирует листву, решётки и мелкий текст",
    "tr": "Optik akış kullanır · Yaprakları, çitleri ve ince metinleri dengeler"
+  },
+  {
+   "zh": "静态图片不使用此处理",
+   "src": "src/ui/bridge/Status.cpp",
+   "zh-TW": "靜態圖片不使用此處理",
+   "en": "Not applied to still images",
+   "ja": "静止画には適用されません",
+   "ko": "정지 이미지에는 적용되지 않습니다",
+   "es": "No se aplica a imágenes fijas",
+   "fr": "Non appliqué aux images fixes",
+   "de": "Wird auf Standbilder nicht angewendet",
+   "pt-BR": "Não aplicado a imagens estáticas",
+   "ru": "Не применяется к неподвижным изображениям",
+   "tr": "Sabit görüntülere uygulanmaz"
   },
   {
    "zh": "静止优先（文字更稳）",

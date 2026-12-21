@@ -1727,6 +1727,10 @@ VPage {
                     }
                 }
                 SrStageEditor { Layout.fillWidth: true; namePrefix: "node" }
+                // The research stages are global settings, not chain nodes: they sit with the SR node
+                // because inverse scaling and compression restoration feed it.
+                NodeLabel { text: qsTr("实验性画质处理"); Layout.topMargin: 4 }
+                ResearchStageEditor { Layout.fillWidth: true; namePrefix: "node" }
 
 
             }
