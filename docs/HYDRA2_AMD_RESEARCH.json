@@ -1,0 +1,195 @@
+{
+    "repoId":  "veyra-amd",
+    "milestones":  [
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "Benchmark baseline",
+                           "spec":  {
+                                        "objective":  "Build reproducible offline benchmark harness and baseline for RX6700XT, identical SDR/HDR synthetic and legally available local footage, motion foliage HUD gradients. Record real and generated FPS, GPU time, VRAM and latency separately. No live session interruption.",
+                                        "providers":  [
+                                                          "agy-carbon-high"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+
+                                         ],
+                           "milestoneId":  "m0"
+                       },
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "Smart SR portability audit",
+                           "spec":  {
+                                        "objective":  "Audit upstream PR 702 against current source and AMD path. Separate portable algorithms from NVIDIA-only execution. Document verified SDK compatibility, no assumed RDNA2 FSR4 support.",
+                                        "providers":  [
+                                                          "claude"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+                                             {
+                                                 "milestoneId":  "m0"
+                                             }
+                                         ],
+                           "milestoneId":  "m1"
+                       },
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "AMD SR backend feasibility",
+                           "spec":  {
+                                        "objective":  "Prototype supported AMD SR backend in isolation, compare existing spatial path and supported compute alternatives; reject unsupported SDKs and record measured quality/cost.",
+                                        "providers":  [
+                                                          "agy-hydrogen-high"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+                                             {
+                                                 "milestoneId":  "m1"
+                                             }
+                                         ],
+                           "milestoneId":  "m2"
+                       },
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "Inverse scaling and compression restoration",
+                           "spec":  {
+                                        "objective":  "Implement opt-in content-aware inverse scaling and compression artifact restoration, distinguishing prior scaling from codec grain. Use M0 baseline and M1 findings.",
+                                        "providers":  [
+                                                          "agy-hydrogen-high"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+                                             {
+                                                 "milestoneId":  "m2"
+                                             }
+                                         ],
+                           "milestoneId":  "m3"
+                       },
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "HDR detail restoration",
+                           "spec":  {
+                                        "objective":  "Implement opt-in HDR-aware detail restoration, preserving PQ/SDR transfer and HUD legibility; avoid halos and clipping.",
+                                        "providers":  [
+                                                          "agy-neon-high"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+                                             {
+                                                 "milestoneId":  "m3"
+                                             }
+                                         ],
+                           "milestoneId":  "m4"
+                       },
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "GPU scheduling and performance",
+                           "spec":  {
+                                        "objective":  "Profile and optimize GPU scheduling, memory and synchronization on RDNA2. Preserve existing frame pacing safeguards; target 90 submitted FPS from 30 real, measure displayed separately.",
+                                        "providers":  [
+                                                          "agy-hydrogen-xhigh"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+                                             {
+                                                 "milestoneId":  "m4"
+                                             }
+                                         ],
+                           "milestoneId":  "m5"
+                       },
+                       {
+                           "delivery":  {
+                                            "branch":  "research/amd-smart-sr",
+                                            "targetId":  "veyra-amd",
+                                            "kind":  "remote_head"
+                                        },
+                           "title":  "Experimental integration",
+                           "spec":  {
+                                        "objective":  "Integrate validated features into research build, default off, run regression tests and prepare isolated experimental package; do not replace Daily or Tester or start live PS5 session.",
+                                        "providers":  [
+                                                          "claude"
+                                                      ],
+                                        "acceptanceTests":  [
+                                                                "Read AGENTS.md and relevant development notes; use isolated workspace and build directories, max two build workers.",
+                                                                "Deliver scoped changes and reproducible evidence with exact commands, results, limitations and comparison to baseline where applicable.",
+                                                                "Preserve Daily and Tester, credentials, controller background input and Remote Play stability. No live session or installation. Do not claim physical display validation without evidence.",
+                                                                "Run relevant automated tests and report failures; no unrelated cleanup or provider fallback."
+                                                            ]
+                                    },
+                           "dependsOn":  [
+                                             {
+                                                 "milestoneId":  "m5"
+                                             }
+                                         ],
+                           "milestoneId":  "m6"
+                       }
+                   ],
+    "schema":  "Hydra2ApprovedRoadmap/1",
+    "initiative":  "AMD intelligent enhancement on RX6700XT",
+    "sourceDocs":  [
+                       "docs/HYDRA2_AMD_RESEARCH.json"
+                   ],
+    "approval":  {
+                     "approvedBy":  "Adrian",
+                     "approvedAt":  "2026-12-21T02:35:49.9828863Z"
+                 },
+    "roadmapId":  "veyra-amd-research"
+}
