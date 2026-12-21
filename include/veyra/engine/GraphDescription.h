@@ -252,6 +252,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
     desc.smartSrNativeCopy=(desc.smartSr||desc.contentAwareDescale)&&!plan.srApplied;
     desc.compressionRestore=settings.compressionRestore&&settings.compressionRestoreStrength>0.0f&&!request.stillImage;
     desc.compressionRestoreStrength=desc.compressionRestore?std::clamp(settings.compressionRestoreStrength,0.0f,1.0f):0.0f;
+    desc.hdrDetailRestore=settings.hdrDetailRestore&&settings.hdrDetailRestoreStrength>0.0f;
+    desc.hdrDetailRestoreStrength=desc.hdrDetailRestore?std::clamp(settings.hdrDetailRestoreStrength,0.0f,1.0f):0.0f;
     desc.nrBeforeSr=!request.stillImage&&!request.exportJob&&lowLatency&&desc.enableNr&&desc.enableSr;
     desc.nrSessionParking=!request.stillImage&&!request.exportJob;
     desc.enableNvofStandalone=desc.enableNr;

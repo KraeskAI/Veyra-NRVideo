@@ -1326,6 +1326,7 @@ bool EnhanceGraph::createResources()
         if(!smartSrProbeReduced_||!smartSrProbeStats_||!smartSrProbeReadback_)return false;
     }
     if(desc_.compressionRestore&&!(compressionRestoreRgba_=makeTexture(context_.device(),srcW_,srcH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true)))return false;
+    if(desc_.hdrDetailRestore&&!(hdrDetailRestoreRgba_=makeTexture(context_.device(),workW_,workH_,DXGI_FORMAT_R16G16B16A16_FLOAT,true)))return false;
     if(srEnabled_&&desc_.dualSr){
         const bool firstVideoSr=engine::rtxVideoSr(desc_.videoSrQuality);
         // A bypassed first pass can feed its input directly into the reduction.
@@ -3455,6 +3456,7 @@ bool EnhanceGraph::createComputePasses()
     if(smartSrAuto_&&(!smartSrProbeReducePass_.loadShader("SmartSrProbeReduce.dxil",cs)||!smartSrProbeReducePass_.create(context_.device(),cs,2,1,1,kSmartSrConstants)||
                       !smartSrProbeResidualPass_.loadShader("SmartSrProbeResidual.dxil",cs)||!smartSrProbeResidualPass_.create(context_.device(),cs,3,2,1,16)))return false;
     if(desc_.compressionRestore&&(!compressionRestorePass_.loadShader("CompressionRestore.dxil",cs)||!compressionRestorePass_.create(context_.device(),cs,4,1,1,8)))return false;
+    if(desc_.hdrDetailRestore&&(!hdrDetailRestorePass_.loadShader("HdrDetailRestore.dxil",cs)||!hdrDetailRestorePass_.create(context_.device(),cs,2,1,1,8)))return false;
     srResolveSrgb_=false;
     if(videoSrOutput_&&srResolveActive()){
         D3D12_FEATURE_DATA_D3D12_OPTIONS3 caps{};
@@ -3900,6 +3902,11 @@ bool EnhanceGraph::createViews()
     if(!tailPasses_.empty()){
         finalInput=chainSlotViews(tailPasses_,finalInput,"tail");
         tailColorOutput_=finalInput;
+    }
+    if(desc_.hdrDetailRestore){
+        if(viewsTex)stagedSrv(finalInput,DXGI_FORMAT_R16G16B16A16_FLOAT,hdrDetailRestorePass_,0);
+        if(viewsUav)makeUav(context_.device(),hdrDetailRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(hdrDetailRestorePass_,1));
+        finalInput=hdrDetailRestoreRgba_.Get();
     }
     for(unsigned parity=0;parity<2;++parity)if(hudDetectionSource_[parity]){
         if(viewsTex)stagedSrv(sourceReferences_[parity].Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,27+parity);
@@ -6120,7 +6127,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
          nrInstances_.back()->handle() != nullptr ||
          (nrInstances_.back()->amd && nrInstances_.back()->amd->ready())) &&
         desc_.finalNrAfterSr() && !nrInstances_.back()->stabilised &&
-        tailPasses_.empty() && !videoHdrBackend_ && !nrHoldPass_ && !nrReusePass_ &&
+        tailPasses_.empty() && !hdrDetailRestorePass_.pso && !videoHdrBackend_ && !nrHoldPass_ && !nrReusePass_ &&
         !(nrInstances_.size() > 1 && desc_.protection.enabled && !preSrProtectionRgba_ && !interNrProtectionRgba_) &&
         nrInstances_.back()->fullWidth() == workW_ && nrInstances_.back()->fullHeight() == workH_;
     if(nrEnabled_&&nrCreated()){
@@ -6203,6 +6210,22 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
         tailColorExecutionLogged_=true;
         cpuTrace.mark("tailColor");
     }
+    if(desc_.hdrDetailRestore&&hdrDetailRestorePass_.pso){
+        auto* detailIn=tailColorOutput_?tailColorOutput_:(nrEnabled_&&nrCreated()&&desc_.finalNrAfterSr()?residualRgba_.Get():(preNrColorOutput_?preNrColorOutput_:workRgba_.Get()));
+        tracker_.queueTransition(list,detailIn,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        tracker_.queueTransition(list,hdrDetailRestoreRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        tracker_.flushBarriers(list);
+        const float hdrParams[8]={
+            uintBits(workW_),uintBits(workH_),
+            desc_.hdrDetailRestoreStrength,desc_.hdrWorking()?1.0f:0.0f,
+            0.0f,0.0f,0.0f,0.0f
+        };
+        hdrDetailRestorePass_.bind(list,hdrParams,gpuHandleOf(hdrDetailRestorePass_,0).ptr,gpuHandleOf(hdrDetailRestorePass_,1).ptr);
+        list->Dispatch((workW_+15)/16,(workH_+15)/16,1);
+        tracker_.uavBarrier(list,hdrDetailRestoreRgba_.Get());
+        tracker_.transition(list,hdrDetailRestoreRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+        if(desc_.stageMark)desc_.stageMark("hdr-detail-restore");
+    }
     if(videoHdrBackend_){
         gpuTimer_.mark(list,GpuStage::VideoHdr);
         tracker_.transition(list,videoHdrInput_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -6222,7 +6245,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     if(!fuseFinalNrOutput){
         const UINT srcSlot = videoHdrBackend_?20:2;
         const UINT uavSlot = 3 + parity;
-        tracker_.queueTransition(list, tailColorOutput_?tailColorOutput_:(nrEnabled_ && nrCreated() && desc_.finalNrAfterSr()) ? residualRgba_.Get() : (preNrColorOutput_?preNrColorOutput_:workRgba_.Get()),
+        auto* blitSource = (desc_.hdrDetailRestore && hdrDetailRestorePass_.pso) ? hdrDetailRestoreRgba_.Get()
+            : (tailColorOutput_?tailColorOutput_:(nrEnabled_ && nrCreated() && desc_.finalNrAfterSr()) ? residualRgba_.Get() : (preNrColorOutput_?preNrColorOutput_:workRgba_.Get()));
+        tracker_.queueTransition(list, blitSource,
             D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
         tracker_.queueTransition(list, videoFrame_[parity].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         tracker_.flushBarriers(list);
@@ -6854,7 +6879,8 @@ uint64_t EnhanceGraph::failedNgxResult() const {
 
 bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const EnhanceGraphDesc* planned){
     if(!s.validate().empty()||s.videoDenoiseEnabled!=desc_.videoDenoiseEnabled||
-       s.contentAwareDescale!=desc_.contentAwareDescale||s.compressionRestore!=desc_.compressionRestore)return false;
+       s.contentAwareDescale!=desc_.contentAwareDescale||s.compressionRestore!=desc_.compressionRestore||
+       s.hdrDetailRestore!=desc_.hdrDetailRestore)return false;
     const bool amdAdapter=context_.adapter().vendorId==0x1002;
     const bool nextAmdObject=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdObjectFlow(amdAdapter);
     const bool nextAmdPlane=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdPlaneFlow(amdAdapter);
@@ -7033,6 +7059,7 @@ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const Enha
     desc_.fsrSrSharpness=float(s.fsrSrSharpness)*0.01f;
     desc_.vsrStrength=float(s.vsrStrength)*0.01f;
     desc_.nisSharpness=float(s.nisSharpness)*0.01f;
+    desc_.hdrDetailRestoreStrength=desc_.hdrDetailRestore?std::clamp(s.hdrDetailRestoreStrength,0.0f,1.0f):0.0f;
     for(auto& nis:nisSr_)if(nis)nis->setSharpness(desc_.nisSharpness);
     desc_.beauty=nextNr.beauty;desc_.beautyDetection=nextNr.beautyDetection;
     for(size_t i=0;i<beautyPasses_.size();++i)if(beautyPasses_[i])beautyPasses_[i]->refresh(desc_.beauty[i]);
@@ -7132,6 +7159,13 @@ bool EnhanceGraph::setNrEnabled(bool on)
         // Keep the final blit bound to the tail, rather than silently bypassing
         // every downstream grade. The bypass changes only the first tail pass's input.
         if(!tailPasses_.empty())bindSlotPassInput(tailPasses_.front(),input);
+        return true;
+    }
+    if(desc_.hdrDetailRestore&&hdrDetailRestorePass_.heap){
+        D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+        srv.Format=DXGI_FORMAT_R16G16B16A16_FLOAT;srv.ViewDimension=D3D12_SRV_DIMENSION_TEXTURE2D;
+        srv.Shader4ComponentMapping=D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;srv.Texture2D.MipLevels=1;
+        stager_.stageSrv(input,&srv,hdrDetailRestorePass_.heap.Get(),0);
         return true;
     }
     // The section-5 blit SRV, through the staging heap (GpuPassUtils.h driver note).
@@ -7491,6 +7525,7 @@ void EnhanceGraph::shutdown()
     blitPass_ = ComputePass{};hdrVideoSrPass_={};srPrescalePass_={};workReducePass_={};srResolvePass_={};firstSrRestorePass_={};smartSrPass_={};
     smartSrProbeReducePass_={};smartSrProbeResidualPass_={};
     compressionRestorePass_={};compressionRestoreRgba_.Reset();
+    hdrDetailRestorePass_={};hdrDetailRestoreRgba_.Reset();
     yuvPass_ = ComputePass{};
     for(auto i=additionalColorInstances_.rbegin();i!=additionalColorInstances_.rend();++i)i->reset();
     for(auto i=nodeColorInstances_.rbegin();i!=nodeColorInstances_.rend();++i)i->reset();

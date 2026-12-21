@@ -176,6 +176,9 @@ struct EnhanceGraphDesc {
     // M3 opt-in: content-aware inverse scaling (non-NGX SR) and compression restoration.
     bool contentAwareDescale=false,compressionRestore=false;
     float compressionRestoreStrength=0.5f;
+    // M4 opt-in: HDR-aware perceptual detail restoration (preserves PQ/SDR transfer & HUD).
+    bool hdrDetailRestore=false;
+    float hdrDetailRestoreStrength=0.5f;
     uint32_t firstSrWidth=0,firstSrHeight=0,dualSrQuality=engine::kDefaultVideoSrQuality;
     uint32_t finalSrQuality()const{return dualSr?dualSrQuality:videoSrQuality;}
     bool firstSrEnlarges()const{return firstSrWidth!=sourceWidth||firstSrHeight!=sourceHeight;}
@@ -1257,6 +1260,8 @@ private:
     ComputePass smartSrProbeReducePass_, smartSrProbeResidualPass_;
     ComputePass compressionRestorePass_;        // CompressionRestore: content-aware deblock/dering
     ComPtr<ID3D12Resource> compressionRestoreRgba_;
+    ComputePass hdrDetailRestorePass_;          // HdrDetailRestore: perceptual PQ/SDR detail restoration
+    ComPtr<ID3D12Resource> hdrDetailRestoreRgba_;
     ComputePass firstSrRestorePass_;
     ComputePass downsamplePass_,downsampleEncodePass_,downsampleEncode2xPass_,downsampleEncode3To2Pass_,residualPass_,stackProtectionPass_,flowAdaptPass_;
     ComputePass flowRefinePass_,flowFillPass_,fgFlowAdaptPass_,flowClaimPass_;

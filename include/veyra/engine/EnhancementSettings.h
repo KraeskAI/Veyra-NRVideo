@@ -558,6 +558,11 @@ struct EnhancementSettings {
     bool contentAwareDescale=false;
     bool compressionRestore=false;
     float compressionRestoreStrength=0.5f;
+    // M4 opt-in: HDR-aware perceptual detail restoration (PQ BT.2020 in HDR working
+    // space, sRGB BT.709 in SDR) with HUD legibility protection and anti-halo/clipping
+    // guards. Off by default.
+    bool hdrDetailRestore=false;
+    float hdrDetailRestoreStrength=0.5f;
     bool dualSrEnabled=false;
     pipeline::SrTarget dualSrTarget=pipeline::SrTarget::Uhd4K;
     uint32_t dualSrQuality=kDefaultVideoSrQuality; // upscaling backend and tier, independent of the base
@@ -748,6 +753,7 @@ struct EnhancementSettings {
         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
         if(!sr||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.contentAwareDescale=defaults.contentAwareDescale;
         if(!compressionRestore)active.compressionRestoreStrength=defaults.compressionRestoreStrength;
+        if(!hdrDetailRestore)active.hdrDetailRestoreStrength=defaults.hdrDetailRestoreStrength;
         if(multiplier<=1){
             active.frameGenerationBackend=defaults.frameGenerationBackend;active.vfgQuality=defaults.vfgQuality;
             active.vfgFlowResolution=defaults.vfgFlowResolution;active.vfgHighFlowResolution=defaults.vfgHighFlowResolution;
@@ -884,6 +890,8 @@ struct EnhancementSettings {
         video.fsrSrSharpness=target.fsrSrSharpness;
         video.vsrStrength=target.vsrStrength;
         video.nisSharpness=target.nisSharpness;
+        if(video.hdrDetailRestore&&target.hdrDetailRestore)
+            video.hdrDetailRestoreStrength=target.hdrDetailRestoreStrength;
         if((video.nrHoldStrength>0.0f)==(target.nrHoldStrength>0.0f)){
             video.nrHoldStrength=target.nrHoldStrength;
             video.nrHoldTolerance=target.nrHoldTolerance;
@@ -1001,6 +1009,7 @@ struct EnhancementSettings {
         if(vsrStrength>100)return "invalid VSR strength";
         if(nisSharpness>100)return "invalid NIS sharpness";
         if(!range(compressionRestoreStrength,1.0f))return "compression restore strength out of range";
+        if(!range(hdrDetailRestoreStrength,1.0f))return "HDR detail restore strength out of range";
         if(!pipeline::validSrTarget(srTarget))return "invalid SR target";
         if(!pipeline::validSrPrescale(srPrescale))return "invalid SR prescale";
         if(!pipeline::validSrOutput(srOutput))return "invalid SR output";

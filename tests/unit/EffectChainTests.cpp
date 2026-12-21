@@ -3,6 +3,7 @@
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/GraphDescription.h"
 #include "veyra/engine/BackendRecovery.h"
+#include "veyra/pipeline/HdrDetailRestore.h"
 #include <type_traits>
 #include <algorithm>
 #include <random>
@@ -2110,6 +2111,117 @@ static void testSmartSr(){
         describeStages(r, amdM3, d);
         check(!d.smartSr && d.contentAwareDescale && d.compressionRestore && std::abs(d.compressionRestoreStrength - 0.65f) < 1e-4f,
               "M3: AMD FSR opt-in enables contentAwareDescale and compressionRestore without enabling NVIDIA smartSr");
+
+        // M4: Opt-in HDR-aware detail restoration contract & mathematical invariants.
+        check(!def.hdrDetailRestore && def.hdrDetailRestoreStrength == 0.5f,
+              "M4: hdrDetailRestore is opt-in (off by default) with 0.5 strength");
+        EnhancementSettings badHdr = def;
+        badHdr.hdrDetailRestoreStrength = 1.25f;
+        check(!badHdr.validate().empty(), "M4: out-of-range hdrDetailRestoreStrength fails validation");
+        badHdr.hdrDetailRestoreStrength = -0.1f;
+        check(!badHdr.validate().empty(), "M4: negative hdrDetailRestoreStrength fails validation");
+
+        EnhancementSettings m4On = amdM3;
+        m4On.hdrDetailRestore = true;
+        m4On.hdrDetailRestoreStrength = 0.6f;
+        pipeline::EnhanceGraphDesc dM4;
+        describeStages(r, m4On, dM4);
+        check(dM4.hdrDetailRestore && std::abs(dM4.hdrDetailRestoreStrength - 0.6f) < 1e-4f,
+              "M4: describeStages enables hdrDetailRestore with clamped strength");
+
+        EnhancementSettings m4OnAdj = m4On;
+        m4OnAdj.hdrDetailRestoreStrength = 0.8f;
+        check(m4On.sameVideoConfiguration(m4OnAdj),
+              "M4: adjusting hdrDetailRestoreStrength while enabled is a live parameter update");
+        EnhancementSettings m4Off = m4On;
+        m4Off.hdrDetailRestore = false;
+        check(!m4On.sameVideoConfiguration(m4Off),
+              "M4: toggling hdrDetailRestore triggers graph rebuild");
+
+        using veyra::pipeline::HdrDetailPixel;
+        using namespace veyra::pipeline::hdr_detail;
+
+        // 1. Smooth PQ (HDR) and sRGB (SDR) linear gradients: zero high-pass delta -> bit-exact transfer preservation.
+        auto makeGrad = [](float baseP, float stepP, bool hdr) {
+            std::array<HdrDetailPixel, 9> g{};
+            for (int y = -1; y <= 1; ++y) {
+                for (int x = -1; x <= 1; ++x) {
+                    const float yLin = decodePerceptualLuma(baseP + float(x) * stepP, hdr);
+                    g[size_t((y + 1) * 3 + (x + 1))] = {yLin, yLin, yLin};
+                }
+            }
+            return g;
+        };
+        const auto hdrGrad = makeGrad(0.50f, 0.015f, true);
+        const auto hdrGradOut = restorePixel3x3(hdrGrad, 1.0f, true);
+        check(hdrGradOut.r == hdrGrad[4].r && hdrGradOut.g == hdrGrad[4].g && hdrGradOut.b == hdrGrad[4].b,
+              "M4: HDR smooth PQ gradient preserves transfer bit-exact");
+
+        const auto sdrGrad = makeGrad(0.50f, 0.02f, false);
+        const auto sdrGradOut = restorePixel3x3(sdrGrad, 1.0f, false);
+        check(sdrGradOut.r == sdrGrad[4].r && sdrGradOut.g == sdrGrad[4].g && sdrGradOut.b == sdrGrad[4].b,
+              "M4: SDR smooth sRGB gradient preserves transfer bit-exact");
+
+        // 2. Softened mid-contrast foliage detail in HDR (scRGB ~50 nits) and SDR: positive bounded restoration.
+        auto makeDetail = [](float bgP, float peakP, bool hdr) {
+            const float bg = decodePerceptualLuma(bgP, hdr);
+            const float pk = decodePerceptualLuma(peakP, hdr);
+            std::array<HdrDetailPixel, 9> n;
+            n.fill({bg * 0.7f, bg * 1.15f, bg * 0.5f});
+            n[4] = {pk * 0.7f, pk * 1.15f, pk * 0.5f};
+            return n;
+        };
+        const auto hdrTex = makeDetail(0.42f, 0.48f, true);
+        const auto hdrTexOut = restorePixel3x3(hdrTex, 0.75f, true);
+        check(hdrTexOut.g > hdrTex[4].g && hdrTexOut.g < hdrTex[4].g * 1.25f &&
+              std::abs((hdrTexOut.r / hdrTexOut.g) - (hdrTex[4].r / hdrTex[4].g)) < 1e-5f,
+              "M4: HDR mid-contrast detail restores luminance while preserving chromaticity");
+
+        const auto sdrTex = makeDetail(0.42f, 0.48f, false);
+        const auto sdrTexOut = restorePixel3x3(sdrTex, 0.75f, false);
+        check(sdrTexOut.g > sdrTex[4].g && sdrTexOut.g < sdrTex[4].g * 1.25f &&
+              std::abs((sdrTexOut.r / sdrTexOut.g) - (sdrTex[4].r / sdrTex[4].g)) < 1e-5f,
+              "M4: SDR mid-contrast detail restores luminance while preserving chromaticity");
+
+        // 3. Crisp high-contrast HUD edge: zero halo/overshoot outside [min3, max3] and strong attenuation.
+        const float hudDark = decodePerceptualLuma(0.12f, true);
+        const float hudBright = decodePerceptualLuma(0.62f, true);
+        std::array<HdrDetailPixel, 9> hudEdge{{
+            {hudDark, hudDark, hudDark}, {hudDark, hudDark, hudDark}, {hudBright, hudBright, hudBright},
+            {hudDark, hudDark, hudDark}, {hudBright, hudBright, hudBright}, {hudBright, hudBright, hudBright},
+            {hudDark, hudDark, hudDark}, {hudDark, hudDark, hudDark}, {hudBright, hudBright, hudBright},
+        }};
+        const auto hudOut = restorePixel3x3(hudEdge, 1.0f, true);
+        const float hudOutP = encodePerceptualLuma(linearLuma(hudOut, true), true);
+        check(hudOutP >= 0.12f - 1e-5f && hudOutP <= 0.62f + 1e-5f && std::abs(hudOutP - 0.62f) < 0.01f,
+              "M4: HDR HUD high-contrast edge has zero halo/overshoot and preserves legibility");
+
+        // 4. Anti-clipping & BT.2020 wide-gamut safety: near-peak specular and SDR white never clip.
+        const HdrDetailPixel hdrPeak{120.0f, 120.0f, 120.0f};
+        const HdrDetailPixel hdrSide{80.0f, 80.0f, 80.0f};
+        std::array<HdrDetailPixel, 9> hdrSpec;
+        hdrSpec.fill(hdrSide);
+        hdrSpec[4] = hdrPeak;
+        const auto hdrSpecOut = restorePixel3x3(hdrSpec, 1.0f, true);
+        const auto hdrSpec2020 = hdrTo2020(hdrSpecOut);
+        check(hdrSpec2020.r <= 125.001f && hdrSpec2020.g <= 125.001f && hdrSpec2020.b <= 125.001f,
+              "M4: HDR specular peak never clips above 10000 nits (125.0 scRGB)");
+
+        std::array<HdrDetailPixel, 9> sdrWhite;
+        sdrWhite.fill({0.75f, 0.75f, 0.75f});
+        sdrWhite[4] = {0.99f, 0.99f, 0.99f};
+        const auto sdrWhiteOut = restorePixel3x3(sdrWhite, 1.0f, false);
+        check(sdrWhiteOut.r <= 1.0001f && sdrWhiteOut.g <= 1.0001f && sdrWhiteOut.b <= 1.0001f,
+              "M4: SDR near-white highlight never clips above 1.0");
+
+        // Saturated BT.2020 green (negative BT.709 R/B in scRGB): preserves exact BT.709 negative sign & ratio.
+        std::array<HdrDetailPixel, 9> wideGamut;
+        wideGamut.fill({-0.12f, 0.90f, -0.06f});
+        wideGamut[4] = {-0.18f, 1.35f, -0.09f};
+        const auto wgOut = restorePixel3x3(wideGamut, 0.8f, true);
+        check(wgOut.r < 0.0f && wgOut.b < 0.0f && wgOut.g >= wideGamut[4].g &&
+              std::abs((wgOut.r / wgOut.g) - (wideGamut[4].r / wideGamut[4].g)) < 1e-5f,
+              "M4: HDR wide-gamut BT.2020 scRGB preserves negative BT.709 components and chromaticity");
     }
 }
 
