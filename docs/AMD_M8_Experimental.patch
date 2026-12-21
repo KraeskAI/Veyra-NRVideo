@@ -1,0 +1,1320 @@
+diff --git a/tests/unit/EffectChainTests.cpp b/tests/unit/EffectChainTests.cpp
+index 832daf47..0f9afe73 100644
+--- a/tests/unit/EffectChainTests.cpp
++++ b/tests/unit/EffectChainTests.cpp
+@@ -2210,6 +2210,113 @@ static void testSmartSr(){
+         check(!dOff.contentAwareDescaleRequested && !dOff.compressionRestore && !dOff.hdrDetailRestore,
+               "M6: every research stage is off in the default description");
+
++        // M8 F1 (audit f8e7bafa): descale eligibility is the plan's, not the saved double SR request. Requested double SR
++        // whose reduction or second target leaves nothing to enlarge keeps the single first result; descale stays usable.
++        for (const uint32_t quality : {kVideoSrFsr, kVideoSrNis}) {
++            using veyra::pipeline::SrPrescale;
++            using veyra::pipeline::SrTarget;
++            StageRequest dq;
++            dq.sr = true; dq.width = 1280; dq.height = 720; dq.amdAdapter = true; dq.nvidiaAdapter = false;
++            EnhancementSettings ds;
++            ds.sr = true; ds.videoSrQuality = quality; ds.srTarget = SrTarget::Qhd;
++            ds.dualSrEnabled = true; ds.dualSrQuality = quality; ds.dualSrTarget = SrTarget::Qhd;
++            ds.srPrescale = SrPrescale::P1440; ds.contentAwareDescale = true;
++            const char* name = quality == kVideoSrFsr ? "FSR" : "NIS";
++            const auto say = [&](const char* what) { return std::string("M8 F1 ") + name + ": " + what; };
++            check(dualSrRuns(ds, false, false, true, false) && !dualSrApplied(dq, ds),
++                  say("a requested double SR that the sizing leaves ineffective is not applied").c_str());
++            check(contentAwareDescaleBlock(dq, ds) == DescaleBlock::None,
++                  say("descale is eligible while the requested double SR is ineffective").c_str());
++            pipeline::EnhanceGraphDesc dIneffective;
++            describeStages(dq, ds, dIneffective);
++            check(!dIneffective.dualSr && dIneffective.contentAwareDescale && dIneffective.enableSr,
++                  say("the graph agrees: single SR with descale running").c_str());
++            auto withoutDescale = ds;
++            withoutDescale.contentAwareDescale = false;
++            check(ds.activeVideoSettings().contentAwareDescale && requiresGraphRebuild(withoutDescale, ds) &&
++                  requiresGraphRebuild(ds, withoutDescale),
++                  say("a descale edit under a requested double SR is a rebuild, not a silent no-op").c_str());
++
++            auto effective = ds;
++            effective.srPrescale = SrPrescale::P720;
++            check(dualSrApplied(dq, effective) && contentAwareDescaleBlock(dq, effective) == DescaleBlock::DualSr,
++                  say("a real reduction makes the double SR apply and blocks descale").c_str());
++            pipeline::EnhanceGraphDesc dEffective;
++            describeStages(dq, effective, dEffective);
++            check(dEffective.dualSr && !dEffective.contentAwareDescale && dEffective.contentAwareDescaleRequested,
++                  say("the graph agrees: double SR runs, descale is requested but not running").c_str());
++
++            auto retarget = ds;
++            retarget.srPrescale = SrPrescale::P1440; retarget.srTarget = SrTarget::Uhd4K; retarget.dualSrTarget = SrTarget::Qhd;
++            const bool beforeTarget = dualSrApplied(dq, retarget);
++            retarget.dualSrTarget = SrTarget::Uhd4K;
++            check(!beforeTarget && dualSrApplied(dq, retarget),
++                  say("a second-target-only edit flips the effective double SR").c_str());
++
++            auto sizingOnly = effective;
++            sizingOnly.srPrescale = SrPrescale::P1440;
++            check(!dualSrApplied(dq, sizingOnly) && contentAwareDescaleBlock(dq, sizingOnly) == DescaleBlock::None,
++                  say("a prescale-only edit back to ineffective returns eligibility").c_str());
++
++            auto srOff = dq;
++            srOff.sr = false;
++            check(contentAwareDescaleBlock(srOff, ds) == DescaleBlock::SrOff, say("SR off still blocks descale").c_str());
++            auto still = dq;
++            still.stillImage = true;
++            check(contentAwareDescaleBlock(still, ds) == DescaleBlock::StillImage, say("a still image still blocks descale").c_str());
++            auto exporting = dq;
++            exporting.exportJob = true;
++            check(contentAwareDescaleBlock(exporting, ds) == DescaleBlock::Export, say("export still blocks descale").c_str());
++            auto rtx = ds;
++            rtx.videoSrQuality = 3;
++            check(contentAwareDescaleBlock(dq, rtx) == DescaleBlock::Algorithm, say("a non-FSR/NIS primary SR still blocks descale").c_str());
++            auto unknownSource = dq;
++            unknownSource.width = unknownSource.height = 0;
++            check(!dualSrApplied(unknownSource, effective) && contentAwareDescaleBlock(unknownSource, effective) == DescaleBlock::None,
++                  say("without a source extent the effective double SR is unknown, not assumed").c_str());
++        }
++
++        // M8 F2 gating (audit f8e7bafa): compression restoration runs only where a consumer takes its output.
++        {
++            StageRequest rq;
++            rq.sr = true; rq.width = 1280; rq.height = 720; rq.amdAdapter = true; rq.nvidiaAdapter = false;
++            EnhancementSettings rs;
++            rs.sr = true; rs.videoSrQuality = kVideoSrNis; rs.srTarget = veyra::pipeline::SrTarget::Qhd;
++            rs.compressionRestore = true; rs.compressionRestoreStrength = 0.5f;
++            pipeline::EnhanceGraphDesc dNis;
++            describeStages(rq, rs, dNis);
++            check(dNis.enableSr && dNis.compressionRestore && std::abs(dNis.compressionRestoreStrength - 0.5f) < 1e-4f,
++                  "M8 F2: single NIS takes the restored input");
++            auto dual = rs;
++            dual.dualSrEnabled = true; dual.dualSrQuality = kVideoSrNis; dual.dualSrTarget = veyra::pipeline::SrTarget::Qhd;
++            dual.srPrescale = veyra::pipeline::SrPrescale::P720;
++            pipeline::EnhanceGraphDesc dDual;
++            describeStages(rq, dual, dDual);
++            check(dDual.dualSr && dDual.compressionRestore, "M8 F2: mixed double SR keeps compression restoration");
++            auto srOff = rq;
++            srOff.sr = false;
++            pipeline::EnhanceGraphDesc dNoSr;
++            describeStages(srOff, rs, dNoSr);
++            check(!dNoSr.enableSr && dNoSr.compressionRestore, "M8 F2: without SR the restored picture feeds the work texture");
++            auto rtxSettings = rs;
++            rtxSettings.videoSrQuality = 3;
++            auto rtxRequest = rq;
++            rtxRequest.nvidiaAdapter = true; rtxRequest.amdAdapter = false;
++            pipeline::EnhanceGraphDesc dRtx;
++            describeStages(rtxRequest, rtxSettings, dRtx);
++            check(dRtx.enableSr && rtxSettings.compressionRestoreRuns(false) && !dRtx.compressionRestore &&
++                  dRtx.compressionRestoreStrength == 0.0f,
++                  "M8 F2: RTX video SR does not read the restored input, so the stage is gated instead of dispatching unused work");
++            check(compressionRestoreBlocked(rtxRequest, rtxSettings) && !compressionRestoreBlocked(rq, rs) && !compressionRestoreBlocked(rq, dual) &&
++                  !compressionRestoreBlocked(srOff, rs) && srPlannedToRun(rq, rs) && !srPlannedToRun(srOff, rs),
++                  "M8 F2: the status reads the same gate as the description (blocked for RTX video SR only)");
++            check(compressionRestoreRunsWith(rs, false, true, kVideoSrFsr) && compressionRestoreRunsWith(rs, false, true, kVideoSrXess) &&
++                  compressionRestoreRunsWith(rs, false, true, kVideoSrFsr4) && compressionRestoreRunsWith(rs, false, true, 0) &&
++                  compressionRestoreRunsWith(rs, false, false, 3) && !compressionRestoreRunsWith(rs, false, true, 3) &&
++                  !compressionRestoreRunsWith(rs, false, true, 13) && !compressionRestoreRunsWith(rs, true, true, kVideoSrNis),
++                  "M8 F2: the shared predicate gates RTX video SR, never FSR, XeSS, FSR4, DLSS SR, NIS or SR off");
++        }
++
+         using veyra::pipeline::HdrDetailPixel;
+         using namespace veyra::pipeline::hdr_detail;
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8f071b31..a428d2b0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1474,6 +1474,13 @@ include_directories(${FFMPEG_INCLUDE_DIRS})
+   add_executable(veyra_sr_quality_tests tests/integration/SrQualityTests.cpp)
+   target_compile_features(veyra_sr_quality_tests PRIVATE cxx_std_20)
+   target_link_libraries(veyra_sr_quality_tests PRIVATE veyra_engine)
++  # Compression restoration reaches every consumer ahead of SR (single NIS, mixed double SR with a reduction, monitor-reduced
++  # preview): output pixels, needs a D3D12 adapter and the staged shaders. Argument: a private output directory.
++  add_executable(veyra_compression_restore_routing_tests tests/integration/CompressionRestoreRoutingTests.cpp)
++  target_compile_features(veyra_compression_restore_routing_tests PRIVATE cxx_std_20)
++  target_include_directories(veyra_compression_restore_routing_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
++  target_compile_definitions(veyra_compression_restore_routing_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
++  target_link_libraries(veyra_compression_restore_routing_tests PRIVATE veyra_engine)
+   add_executable(veyra_experimental_backend_tests tests/integration/ExperimentalBackendTests.cpp)
+   target_compile_features(veyra_experimental_backend_tests PRIVATE cxx_std_20)
+   target_include_directories(veyra_experimental_backend_tests PRIVATE ${FFMPEG_INCLUDE_DIRS})
+diff --git a/i18n/catalog.json b/i18n/catalog.json
+index f43763a8..002c9066 100644
+--- a/i18n/catalog.json
++++ b/i18n/catalog.json
+@@ -19379,6 +19379,20 @@
+    "ru": "Не используется, пока включены двойное SR или уменьшение после SR.",
+    "tr": "Çift SR ya da SR sonrası küçültme açıkken kullanılmaz."
+   },
++  {
++   "zh": "双重超分正在生效时不使用。",
++   "src": "src/ui/bridge/Status.cpp",
++   "zh-TW": "雙重超解析正在生效時不使用。",
++   "en": "Not used while double SR is running.",
++   "ja": "2段階超解像が動作している間は使用されません。",
++   "ko": "2단계 초해상도가 적용되는 동안에는 사용하지 않습니다.",
++   "es": "No se usa mientras el doble SR está en ejecución.",
++   "fr": "Non utilisée tant que la double SR est en cours d'exécution.",
++   "de": "Nicht verwendet, solange doppelte SR läuft.",
++   "pt-BR": "Não é usada enquanto a SR dupla está em execução.",
++   "ru": "Не используется, пока работает двойное SR.",
++   "tr": "Çift SR çalışırken kullanılmaz."
++  },
+   {
+    "zh": "反转垂直轴",
+    "src": "qml/ControllerMethodPage.qml",
+@@ -31503,6 +31517,20 @@
+    "ru": "Текущий тюнинг",
+    "tr": "Mevcut Ayar"
+   },
++  {
++   "zh": "当前超分算法不支持压缩伪影修复，此处理未运行。",
++   "src": "src/ui/bridge/Status.cpp",
++   "zh-TW": "目前的超解析演算法不支援壓縮偽影修復，此處理未執行。",
++   "en": "The current SR algorithm does not support compression artifact repair, so this stage is not running.",
++   "ja": "現在の超解像アルゴリズムは圧縮アーティファクト修復に対応していないため、この処理は動作していません。",
++   "ko": "현재 초해상도 알고리즘은 압축 아티팩트 복원을 지원하지 않아 이 처리가 실행되지 않습니다.",
++   "es": "El algoritmo de SR actual no admite la reparación de artefactos de compresión, así que esta etapa no se ejecuta.",
++   "fr": "L'algorithme de SR actuel ne prend pas en charge la réparation des artefacts de compression ; cette étape n'est donc pas exécutée.",
++   "de": "Der aktuelle SR-Algorithmus unterstützt die Reparatur von Kompressionsartefakten nicht, daher läuft diese Stufe nicht.",
++   "pt-BR": "O algoritmo de SR atual não oferece suporte ao reparo de artefatos de compressão, então esta etapa não está em execução.",
++   "ru": "Текущий алгоритм SR не поддерживает исправление артефактов сжатия, поэтому эта обработка не выполняется.",
++   "tr": "Geçerli SR algoritması sıkıştırma artefaktı onarımını desteklemiyor; bu aşama çalışmıyor."
++  },
+   {
+    "zh": "当前软件包未包含去隔行组件",
+    "src": "qml/SettingsPage.qml",
+@@ -59841,6 +59869,20 @@
+    "ru": "Перед SR есть обработка, которая меняет картинку (NR, шумоподавление, сглаживание или ретушь), поэтому умная SR не работает. Отключите её или переместите после SR.",
+    "tr": "SR'den önceki bir şey görüntüyü değiştiriyor (NR, gürültü azaltma, kenar yumuşatma ya da güzelleştirme), bu yüzden akıllı SR çalışmıyor. Onu kapatın ya da SR'den sonraya taşıyın."
+   },
++  {
++   "zh": "超分后缩回开启时不使用。",
++   "src": "src/ui/bridge/Status.cpp",
++   "zh-TW": "超解析後縮回開啟時不使用。",
++   "en": "Not used while the shrink after SR is on.",
++   "ja": "超解像後の縮小がオンの間は使用されません。",
++   "ko": "초해상도 후 축소를 켜면 적용하지 않습니다.",
++   "es": "No se usa mientras la reducción tras la SR está activada.",
++   "fr": "Non utilisée tant que la réduction après la SR est activée.",
++   "de": "Nicht verwendet, solange das Verkleinern nach der SR aktiv ist.",
++   "pt-BR": "Não é usada enquanto a redução depois da SR estiver ligada.",
++   "ru": "Не используется, пока включено уменьшение после SR.",
++   "tr": "SR sonrası küçültme açıkken kullanılmaz."
++  },
+   {
+    "zh": "超分后缩回未生效：超分须先放大画面，且缩回尺寸要小于超分结果。",
+    "src": "src/ui/bridge/Status.cpp",
+diff --git a/include/veyra/engine/EnhancementSettings.h b/include/veyra/engine/EnhancementSettings.h
+index 46843896..419d16b9 100644
+--- a/include/veyra/engine/EnhancementSettings.h
++++ b/include/veyra/engine/EnhancementSettings.h
+@@ -755,7 +755,10 @@ struct EnhancementSettings {
+         if(!sr||!rtxVideoSr(videoSrQuality)||dualSrEnabled||nativeDeblur)active.srOutput=defaults.srOutput;
+         // Smart SR runs with one standard RTX Video SR pass and no supersample shrink.
+         if(!sr||!ngxVideoSr(videoSrQuality)||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.smartSr=defaults.smartSr;
+-        if(!sr||dualSrEnabled||active.srOutput!=pipeline::SrOutput::Target)active.contentAwareDescale=defaults.contentAwareDescale;
++        // A saved double SR request does not drop descale: whether the second pass really runs depends on the source size
++        // (ResolutionPlan::dualSrApplied), which the graph description decides. Dropping it here made a descale edit under an
++        // ineffective double SR look like "no change" to the rebuild decision, so it was never applied.
++        if(!sr||active.srOutput!=pipeline::SrOutput::Target)active.contentAwareDescale=defaults.contentAwareDescale;
+         if(!compressionRestore)active.compressionRestoreStrength=defaults.compressionRestoreStrength;
+         if(!hdrDetailRestore)active.hdrDetailRestoreStrength=defaults.hdrDetailRestoreStrength;
+         if(multiplier<=1){
+diff --git a/include/veyra/engine/GraphDescription.h b/include/veyra/engine/GraphDescription.h
+index b3f8d02a..26ccb636 100644
+--- a/include/veyra/engine/GraphDescription.h
++++ b/include/veyra/engine/GraphDescription.h
+@@ -2,6 +2,7 @@
+ #include <cmath>
+ #include "veyra/engine/EnhancementSettings.h"
+ #include "veyra/engine/ExportFeaturePolicy.h"
++#include "veyra/engine/SrStagePlan.h"
+ #include "veyra/pipeline/AmdFlowPyramid.h"
+ #include "veyra/pipeline/EnhanceGraph.h"
+ #include "veyra/pipeline/ResolutionPlan.h"
+@@ -73,22 +74,6 @@ inline void describeBeauty(const EnhancementSettings& settings,pipeline::Enhance
+     desc.beautyDetection=settings.beautyDetection;
+ }
+
+-struct StageRequest {
+-    bool nr=false,sr=false,fg=false;
+-    uint32_t fgMultiplier=2;
+-    uint32_t width=0,height=0;
+-    bool stillImage=false;   // image preview/processing: no NR-first order
+-    bool exportJob=false;    // selected NR size, bounded AMD NR, no present-sink FG/NR-first order
+-    bool nvidiaAdapter=true;
+-    bool amdNr=false;        // AMD adapter: NR runs on the lmxxf runtime (no NGX)
+-    // Raw capture-card or screen frames: nothing compressed for native-size RTX Video SR to repair.
+-    bool uncompressedSource=false;
+-    const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
+-    bool amdAdapter=false;
+-    bool liveSource=false; // capture, screen and console streams
+-    pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
+-};
+-
+ // UHD Deblur Ultra needs an established timing budget for the active preview
+ // on NVIDIA. The RTX 5070 field hang leaves Ultra disabled at this size even
+ // with budget headroom. Use the dimensions of each actual SDK evaluation.
+@@ -126,26 +111,6 @@ inline bool applyPreviewDeblurFallback(const StageRequest& request,
+     return first || last;
+ }
+
+-// Both passes must be supported by the graph adapter. FSR still requires a
+-// video source. An inactive second pass keeps its saved settings.
+-inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool amdAdapter=false,bool liveSource=false){
+-    return s.dualSrEnabled&&!deblurVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.dualSrQuality)&&
+-        videoSrRunsOn(s.videoSrQuality,nvidiaAdapter,amdAdapter)&&
+-        videoSrRunsOn(s.dualSrQuality,nvidiaAdapter,amdAdapter)&&
+-        videoSrAvailableForSource(s.videoSrQuality,stillImage,liveSource)&&
+-        videoSrAvailableForSource(s.dualSrQuality,stillImage,liveSource)&&
+-        !(stillImage&&(lowResolutionMotionSr(s.videoSrQuality)||lowResolutionMotionSr(s.dualSrQuality)));
+-}
+-inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool amdAdapter=false,bool liveSource=false){
+-    return dualSrRuns(s,nvidiaAdapter,stillImage,amdAdapter,liveSource)?s.srPrescale:pipeline::SrPrescale::Off;
+-}
+-// Supersampling (user 2026-10-28): one RTX Video SR pass evaluates at its target
+-// and the result is area-shrunk into srOutput before every later effect. Double
+-// SR has its own second target, so the shrink is inactive there.
+-inline pipeline::SrOutput runningSrOutput(const EnhancementSettings& s,bool nvidiaAdapter){
+-    return nvidiaAdapter&&rtxVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.videoSrQuality)&&!s.dualSrEnabled?s.srOutput:pipeline::SrOutput::Target;
+-}
+-
+ // Smart SR measures and inverts the source's own scaler, so nothing may change the
+ // picture ahead of SR. The list order moves anti-aliasing behind SR for it
+ // (ChainExecutionRequest::smartSr); a denoise or an NR-first order there, and any
+@@ -197,14 +162,12 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
+     const bool boundedAmd=request.exportJob&&!request.stillImage&&request.amdNr&&
+         currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd;
+     const auto policy=request.exportJob?exportNrSizePolicy(settings.nrRuntime,settings.nrPolicy):settings.nrPolicy;
+-    const bool srRequested=request.sr&&videoSrAvailableForSource(settings.videoSrQuality,request.stillImage,request.liveSource);
+-    const bool nativeDeblur=srRequested&&request.nvidiaAdapter&&deblurVideoSr(settings.videoSrQuality);
+-    const auto srSizing=nativeDeblur
+-        ? (request.exportJob&&!request.stillImage?pipeline::SrSizing::SourceThenResize:pipeline::SrSizing::Source)
+-        : pipeline::SrSizing::ScaleToTarget;
+-    const auto srPrescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource);
+-    const auto srOutput=nativeDeblur&&request.exportJob&&!settings.dualSrEnabled
+-        ? settings.srOutput : runningSrOutput(settings,request.nvidiaAdapter);
++    const auto sizingDecision=srSizingDecision(request,settings);
++    const bool srRequested=sizingDecision.srRequested;
++    const bool nativeDeblur=sizingDecision.nativeDeblur;
++    const auto srSizing=sizingDecision.sizing;
++    const auto srPrescale=sizingDecision.prescale;
++    const auto srOutput=sizingDecision.output;
+     if(!pipeline::Extent{request.width,request.height}.valid()||!pipeline::validSrTarget(settings.srTarget)||
+        !pipeline::validNrSizePolicy(policy)||!pipeline::validSrPrescale(srPrescale)||!pipeline::validSrOutput(srOutput)){
+         // ResolutionPlan::make throws for these inputs. Report the same
+@@ -218,7 +181,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
+         boundedAmd?pipeline::NrSizePolicy::Realtime:policy,
+         (request.stillImage||request.exportJob)&&!boundedAmd,settings.revision,settings.srTarget,lowLatency,
+         request.amdNr&&currentNrRuntime(settings.nrRuntime)==NrRuntime::LmxxfAmd?1080u:0u,srPrescale,srOutput,
+-        dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource),settings.dualSrTarget,
++        sizingDecision.dualRuns,settings.dualSrTarget,
+         request.stillImage||request.exportJob?pipeline::Extent{}:request.baseCap,srSizing);
+     if(request.exportJob&&!request.stillImage)
+         plan.nr=exportNrProcessingExtent(plan.base,settings.nrRuntime,policy);
+@@ -241,9 +204,8 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
+         srOutput==pipeline::SrOutput::Target;
+     desc.smartSrBlocked=smartSrAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
+     const bool smartSr=smartSrAsked&&!desc.smartSrBlocked;
+-    const bool contentAwareDescaleAsked=settings.contentAwareDescale&&srRequested&&!request.stillImage&&!request.exportJob&&
+-        !plan.dualSrApplied&&srOutput==pipeline::SrOutput::Target&&
+-        (settings.videoSrQuality==kVideoSrFsr||settings.videoSrQuality==kVideoSrNis);
++    const bool contentAwareDescaleAsked=settings.contentAwareDescale&&
++        contentAwareDescaleBlock(request,settings,sizingDecision,plan.dualSrApplied)==DescaleBlock::None;
+     const bool contentAwareDescaleBlocked=contentAwareDescaleAsked&&smartSrBlocked(chain,request.nodeOrder!=nullptr,desc.enableNr,lowLatency);
+     const bool contentAwareDescale=contentAwareDescaleAsked&&!contentAwareDescaleBlocked;
+     desc.smartSrBlocked=desc.smartSrBlocked||contentAwareDescaleBlocked;
+@@ -253,7 +215,7 @@ inline pipeline::ResolutionPlan describeStages(const StageRequest& request,const
+     desc.contentAwareDescale=contentAwareDescale&&desc.enableSr;
+     desc.contentAwareDescaleRequested=settings.contentAwareDescale;
+     desc.smartSrNativeCopy=(desc.smartSr||desc.contentAwareDescale)&&!plan.srApplied;
+-    desc.compressionRestore=settings.compressionRestoreRuns(request.stillImage);
++    desc.compressionRestore=compressionRestoreRunsWith(settings,request.stillImage,desc.enableSr,currentVideoSrQuality(settings.videoSrQuality));
+     desc.compressionRestoreStrength=desc.compressionRestore?std::clamp(settings.compressionRestoreStrength,0.0f,1.0f):0.0f;
+     desc.hdrDetailRestore=settings.hdrDetailRestoreRuns();
+     desc.hdrDetailRestoreStrength=desc.hdrDetailRestore?std::clamp(settings.hdrDetailRestoreStrength,0.0f,1.0f):0.0f;
+diff --git a/include/veyra/engine/SrStagePlan.h b/include/veyra/engine/SrStagePlan.h
+new file mode 100644
+index 00000000..0f2c2eb5
+--- /dev/null
++++ b/include/veyra/engine/SrStagePlan.h
+@@ -0,0 +1,126 @@
++#pragma once
++// The stage-planning facts shared by describeStages() (GraphDescription.h) and the UI status: what a request asks of SR, whether a
++// requested double SR really runs at the source size, and which stages the chosen SR can serve. Free of the graph and of D3D12 so
++// the Qt bridge can read the same decisions the graph is built from instead of re-deriving them from saved settings.
++#include "veyra/engine/EffectChain.h"
++#include "veyra/engine/EnhancementSettings.h"
++#include "veyra/pipeline/ResolutionPlan.h"
++
++namespace veyra::engine {
++
++struct StageRequest {
++    bool nr=false,sr=false,fg=false;
++    uint32_t fgMultiplier=2;
++    uint32_t width=0,height=0;
++    bool stillImage=false;   // image preview/processing: no NR-first order
++    bool exportJob=false;    // selected NR size, bounded AMD NR, no present-sink FG/NR-first order
++    bool nvidiaAdapter=true;
++    bool amdNr=false;        // AMD adapter: NR runs on the lmxxf runtime (no NGX)
++    // Raw capture-card or screen frames: nothing compressed for native-size RTX Video SR to repair.
++    bool uncompressedSource=false;
++    const ChainRuntimeOrder* nodeOrder=nullptr; // paired with this settings transaction
++    bool amdAdapter=false;
++    bool liveSource=false; // capture, screen and console streams
++    pipeline::Extent baseCap{}; // G2b: monitor size when 处理尺寸 follows the display (else invalid)
++};
++
++// Both passes must be supported by the graph adapter. FSR still requires a
++// video source. An inactive second pass keeps its saved settings.
++inline bool dualSrRuns(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool amdAdapter=false,bool liveSource=false){
++    return s.dualSrEnabled&&!deblurVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.dualSrQuality)&&
++        videoSrRunsOn(s.videoSrQuality,nvidiaAdapter,amdAdapter)&&
++        videoSrRunsOn(s.dualSrQuality,nvidiaAdapter,amdAdapter)&&
++        videoSrAvailableForSource(s.videoSrQuality,stillImage,liveSource)&&
++        videoSrAvailableForSource(s.dualSrQuality,stillImage,liveSource)&&
++        !(stillImage&&(lowResolutionMotionSr(s.videoSrQuality)||lowResolutionMotionSr(s.dualSrQuality)));
++}
++inline pipeline::SrPrescale runningSrPrescale(const EnhancementSettings& s,bool nvidiaAdapter,bool stillImage=false,bool amdAdapter=false,bool liveSource=false){
++    return dualSrRuns(s,nvidiaAdapter,stillImage,amdAdapter,liveSource)?s.srPrescale:pipeline::SrPrescale::Off;
++}
++// Supersampling (user 2026-10-28): one RTX Video SR pass evaluates at its target
++// and the result is area-shrunk into srOutput before every later effect. Double
++// SR has its own second target, so the shrink is inactive there.
++inline pipeline::SrOutput runningSrOutput(const EnhancementSettings& s,bool nvidiaAdapter){
++    return nvidiaAdapter&&rtxVideoSr(s.videoSrQuality)&&!deblurVideoSr(s.videoSrQuality)&&!s.dualSrEnabled?s.srOutput:pipeline::SrOutput::Target;
++}
++
++// The SR sizing decisions one request makes. describeStages() builds the graph from them and the UI
++// status reads the same values, so what the interface says is the plan the graph runs.
++struct SrSizingDecision{
++    bool srRequested=false,nativeDeblur=false,dualRuns=false;
++    pipeline::SrSizing sizing=pipeline::SrSizing::ScaleToTarget;
++    pipeline::SrPrescale prescale=pipeline::SrPrescale::Off;
++    pipeline::SrOutput output=pipeline::SrOutput::Target;
++};
++inline SrSizingDecision srSizingDecision(const StageRequest& request,const EnhancementSettings& settings){
++    SrSizingDecision d;
++    d.srRequested=request.sr&&videoSrAvailableForSource(settings.videoSrQuality,request.stillImage,request.liveSource);
++    d.nativeDeblur=d.srRequested&&request.nvidiaAdapter&&deblurVideoSr(settings.videoSrQuality);
++    d.sizing=d.nativeDeblur
++        ? (request.exportJob&&!request.stillImage?pipeline::SrSizing::SourceThenResize:pipeline::SrSizing::Source)
++        : pipeline::SrSizing::ScaleToTarget;
++    d.prescale=runningSrPrescale(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource);
++    d.output=d.nativeDeblur&&request.exportJob&&!settings.dualSrEnabled
++        ? settings.srOutput : runningSrOutput(settings,request.nvidiaAdapter);
++    d.dualRuns=dualSrRuns(settings,request.nvidiaAdapter,request.stillImage,request.amdAdapter,request.liveSource);
++    return d;
++}
++// Whether the second SR pass really runs at this source size (ResolutionPlan::dualSrApplied). A saved request for double SR
++// whose reduction or second target leaves nothing to enlarge keeps the single first result, so it is not "on".
++// False when the source extent is not known yet.
++inline bool dualSrApplied(const StageRequest& request,const EnhancementSettings& settings){
++    const auto d=srSizingDecision(request,settings);
++    const pipeline::Extent source{request.width,request.height};
++    if(!d.srRequested||!d.dualRuns||d.sizing!=pipeline::SrSizing::ScaleToTarget||!source.valid()||
++       !pipeline::validSrTarget(settings.srTarget)||!pipeline::validSrTarget(settings.dualSrTarget)||
++       !pipeline::validSrPrescale(d.prescale)||!pipeline::validSrOutput(d.output))return false;
++    return pipeline::ResolutionPlan::make(source,true,pipeline::NrSizePolicy::Native,false,0,settings.srTarget,false,0,
++        d.prescale,d.output,true,settings.dualSrTarget,{},d.sizing).dualSrApplied;
++}
++// Content-aware inverse scaling: the settings and sizing facts that stop it, apart from a stage ahead of SR (smartSrBlocked,
++// a property of the chain the graph reports). Same order as the status text the interface shows.
++enum class DescaleBlock{None,SrOff,Algorithm,StillImage,Export,DualSr,OutputShrink};
++inline DescaleBlock contentAwareDescaleBlock(const StageRequest& request,const EnhancementSettings& settings,
++                                             const SrSizingDecision& sizing,bool dualApplied){
++    if(!request.sr)return DescaleBlock::SrOff;
++    if(settings.videoSrQuality!=kVideoSrFsr&&settings.videoSrQuality!=kVideoSrNis)return DescaleBlock::Algorithm;
++    if(request.stillImage)return DescaleBlock::StillImage;
++    if(request.exportJob)return DescaleBlock::Export;
++    if(!sizing.srRequested)return DescaleBlock::SrOff;
++    if(dualApplied)return DescaleBlock::DualSr;
++    if(sizing.output!=pipeline::SrOutput::Target)return DescaleBlock::OutputShrink;
++    return DescaleBlock::None;
++}
++inline DescaleBlock contentAwareDescaleBlock(const StageRequest& request,const EnhancementSettings& settings){
++    return contentAwareDescaleBlock(request,settings,srSizingDecision(request,settings),dualSrApplied(request,settings));
++}
++// Compression restoration feeds the first SR pass (or, without SR, the reduction/copy to the work texture). RTX video SR
++// encodes its own input from the unrestored source and is not given the restored one, so the stage does not run there
++// instead of dispatching a result nothing reads.
++constexpr bool compressionRestoreFeedsSr(uint32_t quality){return !rtxVideoSr(quality);}
++inline bool compressionRestoreRunsWith(const EnhancementSettings& settings,bool stillImage,bool srRuns,uint32_t videoSrQuality){
++    return settings.compressionRestoreRuns(stillImage)&&(!srRuns||compressionRestoreFeedsSr(videoSrQuality));
++}
++
++// Whether an SR pass runs for this request (describeStages() enableSr). A stage ahead of SR that blocks Smart SR or descale is a
++// property of the chain the graph build resolves; it is taken as not blocking here, so this can only over-report SR running.
++inline bool srPlannedToRun(const StageRequest& request,const EnhancementSettings& settings){
++    const auto d=srSizingDecision(request,settings);
++    const pipeline::Extent source{request.width,request.height};
++    if(!d.srRequested||!source.valid()||!pipeline::validSrTarget(settings.srTarget)||!pipeline::validSrTarget(settings.dualSrTarget)||
++       !pipeline::validSrPrescale(d.prescale)||!pipeline::validSrOutput(d.output)||
++       !videoSrRunsOn(settings.videoSrQuality,request.nvidiaAdapter,request.amdAdapter))return false;
++    const auto plan=pipeline::ResolutionPlan::make(source,true,pipeline::NrSizePolicy::Native,false,0,settings.srTarget,false,0,
++        d.prescale,d.output,d.dualRuns,settings.dualSrTarget,{},d.sizing);
++    const bool smartSr=settings.smartSr&&!request.stillImage&&!request.exportJob&&request.nvidiaAdapter&&
++        ngxVideoSr(settings.videoSrQuality)&&!plan.dualSrApplied&&d.output==pipeline::SrOutput::Target;
++    const bool descale=settings.contentAwareDescale&&
++        contentAwareDescaleBlock(request,settings,d,plan.dualSrApplied)==DescaleBlock::None;
++    return plan.srApplied||d.nativeDeblur||smartSr||descale;
++}
++// Compression restoration is switched on and would run, but the chosen SR does not take its output (see compressionRestoreFeedsSr).
++inline bool compressionRestoreBlocked(const StageRequest& request,const EnhancementSettings& settings){
++    return settings.compressionRestoreRuns(request.stillImage)&&
++        !compressionRestoreRunsWith(settings,request.stillImage,srPlannedToRun(request,settings),currentVideoSrQuality(settings.videoSrQuality));
++}
++}
+diff --git a/include/veyra/ui/QmlPlayerBridge.h b/include/veyra/ui/QmlPlayerBridge.h
+index 343bff6d..862416e3 100644
+--- a/include/veyra/ui/QmlPlayerBridge.h
++++ b/include/veyra/ui/QmlPlayerBridge.h
+@@ -533,7 +533,7 @@ class QmlPlayerBridge : public QObject {
+     Q_PROPERTY(bool hdrDetailRestore READ hdrDetailRestore WRITE setHdrDetailRestore NOTIFY settingsChanged)
+     Q_PROPERTY(int hdrDetailRestoreStrength READ hdrDetailRestoreStrength WRITE setHdrDetailRestoreStrength NOTIFY settingsChanged)
+     // Why a switched-on research stage is not in effect right now, or what it is doing: {descale, compression, hdrDetail} -> text.
+-    Q_PROPERTY(QVariantMap researchStageStatus READ researchStageStatus NOTIFY mediaStateChanged)
++    Q_PROPERTY(QVariantMap researchStageStatus READ researchStageStatus NOTIFY researchStageStatusChanged)
+     Q_PROPERTY(bool protectionEnabled READ protectionEnabled WRITE setProtectionEnabled NOTIFY settingsChanged)
+     Q_PROPERTY(QVariantMap protectionState READ protectionState NOTIFY protectionChanged)
+     Q_PROPERTY(bool exclusionOverlayVisible READ exclusionOverlayVisible WRITE setExclusionOverlayVisible NOTIFY protectionChanged)
+@@ -1918,6 +1918,8 @@ signals:
+     void thumbnailGenerationChanged();
+     void thumbnailSourceChanged(const QString& path);
+     void settingsChanged();
++    // The research stage status reads the settings, the source size and the running graph: any of them changes it.
++    void researchStageStatusChanged();
+     void fgChoicesChanged();
+     void effectCapabilitiesChanged();
+     void chainChanged();
+diff --git a/qml/Veyra/ResearchStageEditor.qml b/qml/Veyra/ResearchStageEditor.qml
+index dbfdef10..2280af8d 100644
+--- a/qml/Veyra/ResearchStageEditor.qml
++++ b/qml/Veyra/ResearchStageEditor.qml
+@@ -9,16 +9,19 @@ ColumnLayout {
+     id: editor
+     property string namePrefix: "list"
+     spacing: 6
+-    // Reading the settings the notes depend on keeps the status current: the status map itself only
+-    // notifies with the media state.
++    // The status is computed in C++ from the same planning decision the graph uses (whether a requested double SR
++    // really runs at this source size, SR algorithm, still image) and notifies with every settings, chain and media
++    // change. The inputs are also read here so a binding re-reads it after a sizing-only edit.
+     readonly property var status: {
+         const track = [veyra.contentAwareDescale, veyra.compressionRestore, veyra.compressionRestoreStrength,
+                        veyra.hdrDetailRestore, veyra.hdrDetailRestoreStrength, veyra.srEnabled, veyra.videoSrQuality,
+-                       veyra.dualSrEnabled]
++                       veyra.dualSrEnabled, veyra.dualSrQuality, veyra.dualSrTargetIndex, veyra.srTargetIndex,
++                       veyra.srPrescale, veyra.srOutput, veyra.sourceWidth, veyra.sourceHeight, veyra.isImage,
++                       veyra.isCapture]
+         return veyra.researchStageStatus || ({})
+     }
+-    readonly property bool descaleSr: veyra.srEnabled && (veyra.srAlgorithmOf(veyra.videoSrQuality) === "5"
+-                                                         || veyra.videoSrQuality === 24) && !veyra.dualSrEnabled
++    // Eligibility of the switch: what the running plan allows, not the saved double SR request.
++    readonly property bool descaleAvailable: editor.status.descaleAvailable === true
+
+     Text {
+         text: qsTr("实验性画质处理：默认全部关闭，仅在需要时开启。")
+@@ -31,8 +34,9 @@ ColumnLayout {
+     VRow {
+         label: qsTr("内容感知逆缩放")
+         hint: qsTr("游戏机常把 1080p、720p 的画面放大后输出。开启后检测实际渲染分辨率，先还原再用 FSR 或 NIS 超分；原生画面和带噪点的片源照常处理。需要 FSR 3.1 或 NIS 超分。")
+-        // A stage that is already on can always be switched off; turning it on needs FSR or NIS SR.
+-        enabled: Support.available(veyra, "research-descale") && (editor.descaleSr || veyra.contentAwareDescale)
++        // A stage that is already on can always be switched off; turning it on needs FSR or NIS SR that the plan
++        // does not replace with a running double SR.
++        enabled: Support.available(veyra, "research-descale") && (editor.descaleAvailable || veyra.contentAwareDescale)
+         opacity: enabled ? 1 : 0.4
+         VSwitch {
+             objectName: editor.namePrefix + "-research-descale-toggle"
+diff --git a/scripts/amd-experimental/Deploy-FsrRuntime.ps1 b/scripts/amd-experimental/Deploy-FsrRuntime.ps1
+new file mode 100644
+index 00000000..e687d2ae
+--- /dev/null
++++ b/scripts/amd-experimental/Deploy-FsrRuntime.ps1
+@@ -0,0 +1,238 @@
++<#
++.SYNOPSIS
++  Deploys and verifies the pinned AMD FidelityFX FSR runtime for the AMD Experimental build only.
++
++.DESCRIPTION
++  FsrSrBackend::initialize() and the capability scan (src/ui/bridge/Hardware.cpp) both resolve
++    <runtime::localDataDirectory()>\amd\fidelityfx\amd_fidelityfx_loader_dx12.dll   (and ..._upscaler_dx12.dll)
++  as an explicit absolute path. localDataDirectory() is <applicationRoot()>\runtime_local and applicationRoot()
++  (src/base/RuntimePaths.cpp) is the executable directory, or the first of six ancestors that already holds a
++  runtime_local directory. A DLL anywhere else on PATH never satisfies that check. This script reproduces the
++  resolution, so the files land where the executable actually looks, and refuses to write anywhere but the Experimental
++  build directory (never Daily, Tester, Fallback or a shared ancestor).
++
++  Mode Verify (default) is read-only. Mode Deploy copies exactly the two pinned signed binaries from the pinned SDK
++  checkout (Kits\FidelityFX\signedbin) plus the SDK licence and third-party notice, after checking size, SHA-256, a valid
++  AMD Authenticode signature and (when git is available) the SDK commit. A file already in place with a different hash is
++  never overwritten unless -ReplaceMismatched is given. No DLL from any other location is ever used, no hash or signature
++  check is relaxed, and nothing is written into the repository: the binaries stay outside source control.
++
++  Verify proves identity and placement of the files only. It does not prove that the application loads them or that FSR
++  renders; that needs a private-profile FSR start and one real graph evaluation on the GPU.
++
++  Exit codes: 0 pass, 1 verification/deployment failure, 2 refused (parameters or safety).
++
++.EXAMPLE
++  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\amd-experimental\Deploy-FsrRuntime.ps1 -Mode Verify
++  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\amd-experimental\Deploy-FsrRuntime.ps1 -Mode Deploy -WhatIf
++  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\amd-experimental\Deploy-FsrRuntime.ps1 -Mode Deploy
++#>
++[CmdletBinding(SupportsShouldProcess = $true)]
++param(
++    [ValidateSet('Verify', 'Deploy')][string]$Mode = 'Verify',
++    [string]$BuildDir = 'E:\Tools\Veyra\build-environment\amd-experimental-build',
++    [string]$SdkRoot = 'E:\Tools\Veyra\build-environment\sdk-src\FidelityFX-SDK',
++    [switch]$ReplaceMismatched
++)
++
++Set-StrictMode -Version Latest
++$ErrorActionPreference = 'Stop'
++
++# Pins: AMD FidelityFX SDK 2.4.0 checkout (build-environment\sdk-manifest.json), Kits\FidelityFX\signedbin.
++$SdkCommit = '7539ae8b6568ad29ed78a753404351daf3b5cca7'
++$SignerFragment = 'Advanced Micro Devices'
++$Binaries = @(
++    @{ Name = 'amd_fidelityfx_loader_dx12.dll'; Size = 39184L; Sha256 = 'E2191D3C0828BE45EB8AFFD4E3EC0378F2293ADC345B772A7170EDCF3B021ECB'; FileVersion = '2.3.0.4555' },
++    @{ Name = 'amd_fidelityfx_upscaler_dx12.dll'; Size = 57664272L; Sha256 = 'AAD4FCCCCB29084A655F9A4F9F613BD22C8C03FB4A0F8840148CC6543B4CCACE'; FileVersion = '4.1.2.4555' }
++)
++$Licenses = @(
++    @{ Source = 'docs\license.md'; Name = 'LICENSE-AMD-FidelityFX-SDK.md'; Sha256 = '410F9C138E766E846ACF2DC93DB768198DEF0293A017D7E3296815B451688DBE' },
++    @{ Source = '3rdpartynotice.md'; Name = 'THIRDPARTY-NOTICE-AMD-FidelityFX-SDK.md'; Sha256 = '3B69B1A1011622557A81B55A9A211DD797D01B8160924A5EC51B4C3432D33A4F' }
++)
++$ExecutableName = 'veyra_qml_ui.exe'
++$ExperimentalLeaf = 'amd-experimental-build'
++$ProvenanceName = 'PROVENANCE.json'
++
++$script:Failures = New-Object System.Collections.Generic.List[string]
++function Report([string]$check, [bool]$ok, [string]$detail) {
++    Write-Output ("FSR_RUNTIME check={0} result={1} detail={2}" -f $check, $(if ($ok) { 'PASS' } else { 'FAIL' }), $detail)
++    if (-not $ok) { $script:Failures.Add($check) }
++}
++function Refuse([string]$message) {
++    Write-Output ("FSR_RUNTIME refused: {0}" -f $message)
++    exit 2
++}
++function Test-Reparse([string]$path) {
++    $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
++    return ($null -ne $item) -and (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
++}
++function Get-Sha256([string]$path) {
++    # .NET rather than Get-FileHash: the read-only checks must run unchanged under -WhatIf.
++    $stream = [IO.File]::OpenRead($path)
++    try {
++        $algorithm = [Security.Cryptography.SHA256]::Create()
++        try { return ([BitConverter]::ToString($algorithm.ComputeHash($stream)) -replace '-', '') } finally { $algorithm.Dispose() }
++    } finally { $stream.Dispose() }
++}
++
++# applicationRoot() of src/base/RuntimePaths.cpp for an ordinary (non-managed) directory layout.
++function Resolve-ApplicationRoot([string]$exeDir) {
++    $candidate = $exeDir
++    for ($depth = 0; $depth -ne 6; ++$depth) {
++        if (Test-Path -LiteralPath (Join-Path $candidate 'runtime_local')) { return $candidate }
++        $parent = Split-Path -Parent $candidate
++        if ([string]::IsNullOrEmpty($parent) -or $parent -ieq $candidate) { break }
++        $candidate = $parent
++    }
++    return $exeDir
++}
++
++# --- safety: Experimental only -------------------------------------------------------------------------------------
++if (-not [IO.Path]::IsPathRooted($BuildDir) -or -not [IO.Path]::IsPathRooted($SdkRoot)) { Refuse 'BuildDir and SdkRoot must be absolute paths' }
++$BuildDir = [IO.Path]::GetFullPath($BuildDir).TrimEnd('\')
++$SdkRoot = [IO.Path]::GetFullPath($SdkRoot).TrimEnd('\')
++if ((Split-Path -Leaf $BuildDir) -ine $ExperimentalLeaf) { Refuse ("BuildDir must be the {0} directory, not {1}" -f $ExperimentalLeaf, $BuildDir) }
++if (-not (Test-Path -LiteralPath (Join-Path $BuildDir $ExecutableName) -PathType Leaf)) { Refuse ("{0} is missing from {1}" -f $ExecutableName, $BuildDir) }
++if (Test-Reparse $BuildDir) { Refuse 'BuildDir is a reparse point (link); the real directory must be named explicitly' }
++# The portable layouts (<root>\app and <root>\versions\<version>) are managed installs, never this build directory.
++if ((Split-Path -Leaf $BuildDir) -ieq 'app' -or (Split-Path -Leaf (Split-Path -Parent $BuildDir)) -ieq 'versions') { Refuse 'managed portable layouts are not supported' }
++
++# --- resolved layout ------------------------------------------------------------------------------------------------
++$localData = Join-Path $BuildDir 'runtime_local'
++$resolvedRoot = Resolve-ApplicationRoot $BuildDir
++$target = Join-Path $resolvedRoot 'runtime_local\amd\fidelityfx'
++Write-Output ("FSR_RUNTIME buildDir={0}" -f $BuildDir)
++Write-Output ("FSR_RUNTIME resolvedApplicationRoot={0}" -f $resolvedRoot)
++Write-Output ("FSR_RUNTIME loaderPath={0}" -f (Join-Path $target $Binaries[0].Name))
++
++function Test-File([string]$path, [hashtable]$pin, [bool]$signed) {
++    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return 'missing' }
++    $item = Get-Item -LiteralPath $path -Force
++    if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return 'is a link' }
++    if ($item.Length -ne $pin.Size) { return ("size {0} (pinned {1})" -f $item.Length, $pin.Size) }
++    $hash = Get-Sha256 $path
++    if ($hash -ne $pin.Sha256) { return ("sha256 {0} (pinned {1})" -f $hash, $pin.Sha256) }
++    if ($signed) {
++        $signature = Get-AuthenticodeSignature -LiteralPath $path
++        if ($signature.Status -ne 'Valid') { return ("signature {0}" -f $signature.Status) }
++        if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike ("*{0}*" -f $SignerFragment)) { return 'signer is not AMD' }
++        if ((Get-Item -LiteralPath $path).VersionInfo.FileVersion -ne $pin.FileVersion) { return ("file version {0} (pinned {1})" -f (Get-Item -LiteralPath $path).VersionInfo.FileVersion, $pin.FileVersion) }
++    }
++    return ''
++}
++
++function Write-Provenance([string]$directory) {
++    $files = foreach ($pin in $Binaries) {
++        $path = Join-Path $directory $pin.Name
++        $signature = Get-AuthenticodeSignature -LiteralPath $path
++        [ordered]@{
++            name = $pin.Name; size = $pin.Size; sha256 = $pin.Sha256; fileVersion = $pin.FileVersion
++            signatureStatus = [string]$signature.Status; signer = $signature.SignerCertificate.Subject
++            source = ('Kits\FidelityFX\signedbin\' + $pin.Name)
++        }
++    }
++    $licenses = foreach ($pin in $Licenses) { [ordered]@{ name = $pin.Name; sha256 = $pin.Sha256; source = $pin.Source } }
++    $document = [ordered]@{
++        schema = 'veyra-amd-experimental-fsr-runtime/1'
++        sdk = 'AMD FidelityFX SDK 2.4.0'
++        sdkRepository = 'GPUOpen-LibrariesAndSDKs/FidelityFX-SDK'
++        sdkCommit = $SdkCommit
++        redistribution = 'binary form only under the SDK licence (docs/license.md), reproduced beside the binaries; no reverse engineering'
++        files = @($files)
++        licenses = @($licenses)
++        deployedBy = 'scripts/amd-experimental/Deploy-FsrRuntime.ps1'
++        deployedUtc = [DateTime]::UtcNow.ToString('o')
++    }
++    $json = ($document | ConvertTo-Json -Depth 6).Replace("`r`n", "`n") + "`n"
++    $temporary = Join-Path $directory ($ProvenanceName + '.' + [Guid]::NewGuid().ToString('N') + '.tmp')
++    [IO.File]::WriteAllText($temporary, $json, (New-Object System.Text.UTF8Encoding($false)))
++    Move-Item -LiteralPath $temporary -Destination (Join-Path $directory $ProvenanceName) -Force
++}
++
++# --- deploy ---------------------------------------------------------------------------------------------------------
++if ($Mode -eq 'Deploy') {
++    $signedbin = Join-Path $SdkRoot 'Kits\FidelityFX\signedbin'
++    if (-not (Test-Path -LiteralPath $signedbin -PathType Container)) { Refuse ("pinned SDK signedbin directory is missing: {0}" -f $signedbin) }
++    foreach ($directory in @($SdkRoot, (Join-Path $SdkRoot 'Kits'), (Join-Path $SdkRoot 'Kits\FidelityFX'), $signedbin)) {
++        if (Test-Reparse $directory) { Refuse ("SDK path contains a link: {0}" -f $directory) }
++    }
++    $git = Get-Command git -ErrorAction SilentlyContinue
++    if ($null -ne $git) {
++        $head = (& $git.Source -c ("safe.directory={0}" -f ($SdkRoot -replace '\\', '/')) -C $SdkRoot rev-parse HEAD 2>$null)
++        if ($LASTEXITCODE -ne 0 -or "$head".Trim() -ne $SdkCommit) { Refuse ("SDK checkout is not the pinned commit {0} (found '{1}')" -f $SdkCommit, "$head".Trim()) }
++        Write-Output ("FSR_RUNTIME sdkCommit={0}" -f $SdkCommit)
++    } else {
++        Write-Output 'FSR_RUNTIME sdkCommit=unverified (git not found; file hashes remain authoritative)'
++    }
++    foreach ($pin in $Binaries) {
++        $problem = Test-File (Join-Path $signedbin $pin.Name) $pin $true
++        if ($problem) { Refuse ("source {0}: {1}" -f $pin.Name, $problem) }
++    }
++    foreach ($pin in $Licenses) {
++        $problem = Test-File (Join-Path $SdkRoot $pin.Source) @{ Size = (Get-Item -LiteralPath (Join-Path $SdkRoot $pin.Source)).Length; Sha256 = $pin.Sha256 } $false
++        if ($problem) { Refuse ("source {0}: {1}" -f $pin.Source, $problem) }
++    }
++    # Always the Experimental build directory, whatever an ancestor's runtime_local would make the application root.
++    $target = Join-Path $BuildDir 'runtime_local\amd\fidelityfx'
++    if ($PSCmdlet.ShouldProcess($target, 'create the Experimental FSR runtime directory')) {
++        New-Item -ItemType Directory -Force -Path $target | Out-Null
++    }
++    # Creating runtime_local beside the executable makes it the application root even where an ancestor has one.
++    $resolvedRoot = Resolve-ApplicationRoot $BuildDir
++    if ($resolvedRoot -ine $BuildDir -and -not $WhatIfPreference) { Refuse ("resolved application root is {0}, not the Experimental build directory" -f $resolvedRoot) }
++    $plan = @()
++    foreach ($pin in $Binaries) { $plan += @{ Source = (Join-Path $signedbin $pin.Name); Name = $pin.Name; Pin = $pin; Signed = $true } }
++    foreach ($pin in $Licenses) { $plan += @{ Source = (Join-Path $SdkRoot $pin.Source); Name = $pin.Name; Pin = @{ Size = (Get-Item -LiteralPath (Join-Path $SdkRoot $pin.Source)).Length; Sha256 = $pin.Sha256 }; Signed = $false } }
++    foreach ($entry in $plan) {
++        $destination = Join-Path $target $entry.Name
++        $existing = if (Test-Path -LiteralPath $destination) { Test-File $destination $entry.Pin $entry.Signed } else { 'missing' }
++        if ($existing -eq '') { Write-Output ("FSR_RUNTIME deploy file={0} action=unchanged" -f $entry.Name); continue }
++        if ($existing -ne 'missing' -and -not $ReplaceMismatched) { Write-Output ("FSR_RUNTIME refused: {0} already exists and differs ({1}); pass -ReplaceMismatched to replace it" -f $destination, $existing); exit 2 }
++        if (-not $PSCmdlet.ShouldProcess($destination, ("copy {0} from the pinned SDK" -f $entry.Name))) { continue }
++        $temporary = Join-Path $target ($entry.Name + '.' + [Guid]::NewGuid().ToString('N') + '.tmp')
++        Copy-Item -LiteralPath $entry.Source -Destination $temporary
++        $check = Test-File $temporary $entry.Pin $false
++        if ($check) { Remove-Item -LiteralPath $temporary -Force; Write-Output ("FSR_RUNTIME deploy file={0} result=FAIL copy {1}" -f $entry.Name, $check); exit 1 }
++        if (Test-Path -LiteralPath $destination) { [IO.File]::Replace($temporary, $destination, [NullString]::Value) } else { Move-Item -LiteralPath $temporary -Destination $destination }
++        Write-Output ("FSR_RUNTIME deploy file={0} action={1}" -f $entry.Name, $(if ($existing -eq 'missing') { 'copied' } else { 'replaced' }))
++    }
++    if (-not $WhatIfPreference) { Write-Provenance $target }
++    if ($WhatIfPreference) { Write-Output 'FSR_RUNTIME_RESULT passed=True mode=Deploy-WhatIf (nothing written)'; exit 0 }
++}
++
++# --- verify (also the tail of Deploy) -------------------------------------------------------------------------------
++$resolvedRoot = Resolve-ApplicationRoot $BuildDir
++$target = Join-Path $resolvedRoot 'runtime_local\amd\fidelityfx'
++Report 'layout-resolves-to-experimental-build' ($resolvedRoot -ieq $BuildDir) ("resolved application root {0}" -f $resolvedRoot)
++Report 'runtime_local-present' (Test-Path -LiteralPath $localData -PathType Container) $localData
++Report 'target-directory' ((Test-Path -LiteralPath $target -PathType Container) -and -not (Test-Reparse $target)) $target
++foreach ($pin in $Binaries) {
++    $problem = Test-File (Join-Path $target $pin.Name) $pin $true
++    Report ('binary:' + $pin.Name) ($problem -eq '') $(if ($problem) { $problem } else { "size={0} sha256={1} signed by AMD, file version {2}" -f $pin.Size, $pin.Sha256, $pin.FileVersion })
++}
++foreach ($pin in $Licenses) {
++    $path = Join-Path $target $pin.Name
++    $problem = if (Test-Path -LiteralPath $path -PathType Leaf) { if ((Get-Sha256 $path) -eq $pin.Sha256) { '' } else { 'sha256 mismatch' } } else { 'missing' }
++    Report ('license:' + $pin.Name) ($problem -eq '') $(if ($problem) { $problem } else { 'sha256=' + $pin.Sha256 })
++}
++$extra = @()
++if (Test-Path -LiteralPath $target -PathType Container) {
++    $extra = @(Get-ChildItem -LiteralPath $target -File -Filter 'amd_fidelityfx_*.dll' | Where-Object { $Binaries.Name -notcontains $_.Name } | ForEach-Object { $_.Name })
++}
++Report 'no-unpinned-provider' ($extra.Count -eq 0) $(if ($extra.Count) { 'unpinned: ' + ($extra -join ', ') } else { 'only the pinned loader and upscaler' })
++$provenancePath = Join-Path $target $ProvenanceName
++$provenanceOk = $false
++$provenanceDetail = 'missing'
++if (Test-Path -LiteralPath $provenancePath -PathType Leaf) {
++    try {
++        $document = Get-Content -LiteralPath $provenancePath -Raw -Encoding UTF8 | ConvertFrom-Json
++        $recorded = @{}
++        foreach ($file in $document.files) { $recorded[[string]$file.name] = [string]$file.sha256 }
++        $provenanceOk = ($document.sdkCommit -eq $SdkCommit) -and (@($Binaries | Where-Object { $recorded[$_.Name] -eq $_.Sha256 }).Count -eq $Binaries.Count)
++        $provenanceDetail = if ($provenanceOk) { 'sdk commit and binary hashes recorded' } else { 'does not match the pins' }
++    } catch { $provenanceDetail = 'unreadable: ' + $_.Exception.Message }
++}
++Report 'provenance' $provenanceOk $provenanceDetail
++$passed = ($script:Failures.Count -eq 0)
++Write-Output ("FSR_RUNTIME_RESULT passed={0} mode={1} failures={2}" -f $passed, $Mode, ($script:Failures -join ','))
++exit $(if ($passed) { 0 } else { 1 })
+diff --git a/src/pipeline/EnhanceGraph.cpp b/src/pipeline/EnhanceGraph.cpp
+index 80121838..30282673 100644
+--- a/src/pipeline/EnhanceGraph.cpp
++++ b/src/pipeline/EnhanceGraph.cpp
+@@ -3448,9 +3448,11 @@ bool EnhanceGraph::createComputePasses()
+         !densifyPass_.create(context_.device(), cs, 14, 5, 2)) return false;
+     if(desc_.hdrWorking()&&videoSrInput_&&(!hdrVideoSrPass_.loadShader("HdrVideoSrRestore.dxil",cs)||!hdrVideoSrPass_.create(context_.device(),cs,10,3,1)))return false;
+     // Three-step SR: Lanczos-2 AA before and after RTX Video SR.
+-    if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,2,1,1)))return false;
++    // Slot 2 of both reductions holds the compression-restored picture (compressionRestoreRgba_) as an alternative source.
++    const UINT reductionSlots=desc_.compressionRestore?3u:2u;
++    if(srPrescaled_&&(!srPrescalePass_.loadShader("NrDownsample.dxil",cs)||!srPrescalePass_.create(context_.device(),cs,reductionSlots,1,1)))return false;
+     if(desc_.previewDisplayReduced&&
+-       (!workReducePass_.loadShader("NrDownsample.dxil",cs)||!workReducePass_.create(context_.device(),cs,2,1,1)))return false;
++       (!workReducePass_.loadShader("NrDownsample.dxil",cs)||!workReducePass_.create(context_.device(),cs,reductionSlots,1,1)))return false;
+     if(smartSrAuto_&&(!smartSrPass_.loadShader("SmartSrReduce.dxil",cs)||!smartSrPass_.create(context_.device(),cs,4,1,1,kSmartSrConstants)))return false;
+     if(smartSrAuto_&&(!smartSrProbeReducePass_.loadShader("SmartSrProbeReduce.dxil",cs)||!smartSrProbeReducePass_.create(context_.device(),cs,2,1,1,kSmartSrConstants)||
+                       !smartSrProbeResidualPass_.loadShader("SmartSrProbeResidual.dxil",cs)||!smartSrProbeResidualPass_.create(context_.device(),cs,3,2,1,16)))return false;
+@@ -3766,7 +3768,12 @@ bool EnhanceGraph::createViews()
+         if(srPrescaled_){
+             stagedSrv(srPrescaled_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,compressionRestorePass_,2);
+             makeUav(context_.device(),compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,cpu(compressionRestorePass_,3));
++            // A bypassed first pass of a double SR reduces the source: the restored one when restoration ran.
++            stagedSrv(compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,srPrescalePass_,2);
+         }
++        // The monitor-reduced preview and the plain resize read the restored picture as well.
++        if(workReducePass_.pso)stagedSrv(compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,workReducePass_,2);
++        stagedSrv(compressionRestoreRgba_.Get(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,26);
+     }
+     if(firstSrInput_){
+         stagedSrv(srStageInput(),DXGI_FORMAT_R16G16B16A16_FLOAT,blitPass_,22);
+@@ -4990,6 +4997,9 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         lastSourceColor_.transfer==TransferFunction::PQ,lastSourceColor_.scRgb):SmartSrCoding::None;
+     const bool smartRuns=smartCoding!=SmartSrCoding::None;
+     const uint32_t smartDomain=smartCoding==SmartSrCoding::Pq?1u:0u;
++    // Compression restoration of this frame when a mixed double SR takes it as its source (set by runSr, read by the first pass and by
++    // the reduction of a bypassed first pass). Null: the pass reads the source stage as before.
++    ID3D12Resource* restoredSrInput=nullptr;
+     // Double SR reduces the first AI result in linear light before the second pass.
+     auto reduceFirstSr=[&]{
+         if(!srPrescaled_)return;
+@@ -5058,11 +5068,13 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+             tracker_.transition(list,srPrescaled_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+             return;
+         }
+-        tracker_.transition(list,srPrescaleInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++        // A first pass that enlarges leaves its result in firstSrLinear_; a bypassed one reduces the source, restored when it was.
++        const bool reduceRestored=restoredSrInput&&!firstSrLinear_;
++        tracker_.transition(list,reduceRestored?restoredSrInput:srPrescaleInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         tracker_.transition(list,srPrescaled_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+         const uint32_t fromW = desc_.dualSr ? desc_.firstSrWidth : srcW_;
+         const uint32_t fromH = desc_.dualSr ? desc_.firstSrHeight : srcH_;
+-        recordLanczos2Reduce(list,srPrescalePass_,fromW,fromH,srInW_,srInH_,desc_.hdrWorking(),0,1);
++        recordLanczos2Reduce(list,srPrescalePass_,fromW,fromH,srInW_,srInH_,desc_.hdrWorking(),reduceRestored?2u:0u,1);
+         tracker_.uavBarrier(list,srPrescaled_.Get());
+         tracker_.transition(list,srPrescaled_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+     };
+@@ -5599,7 +5611,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         // 1. Source -> linear first result.
+         if(engine::rtxVideoSr(desc_.videoSrQuality)){if(!firstVideoSr())return false;}
+         else if(desc_.firstSrEnlarges()){
+-            auto* input=srStageInput();
++            auto* input=restoredSrInput?restoredSrInput:srStageInput();
+             if(firstDlssSrBackend_){
+                 if(!dlss(*firstDlssSrBackend_,input,validMotion?firstSrFlow_.Get():zero,firstSrLinear_.Get()))return false;
+             }else if(firstFsrSrBackend_&&firstFsrSrBackend_->created()){
+@@ -5649,6 +5661,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+     auto runSr=[&]()->bool{
+     if(desc_.splitNrAcrossSr())tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+     const bool mixed=srEnabled_&&mixedDualSr(desc_);
++    // Without both backends a mixed double SR takes the ordinary resize below.
++    const bool mixedReady=mixed&&dualPassReady(desc_.videoSrQuality,true)&&dualPassReady(desc_.dualSrQuality,false);
+     if(desc_.contentAwareDescale&&smartSrAuto_&&!mixed){
+         reduceFirstSr();
+     }
+@@ -5656,6 +5670,8 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+     ID3D12Resource* contentInput=contentDescaled?srPrescaled_.Get():srStageInput();
+     uint32_t contentW=contentDescaled?smartSrW_:srcW_;
+     uint32_t contentH=contentDescaled?smartSrH_:srcH_;
++    // restoredInput: this frame's restored picture is the pre-SR boundary every consumer below reads instead of the source stage.
++    bool restoredInput=false;
+     if(desc_.compressionRestore&&compressionRestorePass_.pso){
+         tracker_.transition(list,contentInput,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+@@ -5671,10 +5687,14 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         tracker_.uavBarrier(list,compressionRestoreRgba_.Get());
+         tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         contentInput=compressionRestoreRgba_.Get();
++        restoredInput=true;
++        if(mixed)restoredSrInput=contentInput;
+     }
++    // The restored picture as a whole frame: the plain resize below reads it only when descale did not restrict it to a sub-rectangle.
++    const bool restoredFull=restoredInput&&!contentDescaled;
+     // Without its backends a mixed double SR takes the ordinary resize below,
+     // never the single-backend branches written for the other passes.
+-    if(mixed&&dualPassReady(desc_.videoSrQuality,true)&&dualPassReady(desc_.dualSrQuality,false)){
++    if(mixedReady){
+         if(!runMixedDualSr())return false;
+     } else if(!mixed&&srEnabled_&&(nisSr_[1]||amfSr_[1])){
+         gpuTimer_.mark(list,GpuStage::Sr);
+@@ -5709,7 +5729,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         gpuTimer_.mark(list,GpuStage::Sr,true);
+     } else if(!mixed&&srEnabled_&&xessSrBackend_){
+         gpuTimer_.mark(list,GpuStage::Sr);
+-        if(!runXessSr(*xessSrBackend_,srStageInput(),renderSrMotion,workRgba_.Get()))return false;
++        if(!runXessSr(*xessSrBackend_,contentInput,renderSrMotion,workRgba_.Get()))return false;
+         ++metrics_.srEvaluateCount;
+         gpuTimer_.mark(list,GpuStage::Sr,true);
+     } else if(!mixed&&srEnabled_&&fsr4SrEnabled()){
+@@ -5717,7 +5737,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         // as FSR/XeSS — render-extent linear color, estimated motion, far depth.
+         gpuTimer_.mark(list,GpuStage::Sr);
+         const double deltaMs = (prevPtsMs_>=0.0&&ptsMs>prevPtsMs_)?(ptsMs-prevPtsMs_):16.6;
+-        auto* srInput=srStageInput();
++        auto* srInput=contentInput;
+         tracker_.transition(list,srInput,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         auto* srMotion=renderSrMotion?renderSrMotion:fsrSrZeroMotion_.Get();
+         tracker_.transition(list,srMotion,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+@@ -5739,7 +5759,7 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         auto* target=srHdrRestore_.raw?srHdrRestore_.raw.Get():workRgba_.Get();
+         tracker_.transition(list,target,D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+         ngx::DlssSrBackend::EvalDesc ed{};
+-        ed.color = srStageInput();
++        ed.color = contentInput;
+         tracker_.transition(list,ed.color,D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         ed.output = target;
+         ed.depth = nrZeroDepth_.Get();
+@@ -5754,25 +5774,25 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
+         ++metrics_.srEvaluateCount;gpuTimer_.mark(list,GpuStage::Sr,true);
+         finishTemporalOutput(list,srHdrRestore_,workRgba_.Get());
+     } else if(workReducePass_.pso) {
+-        // G2b: linear-light Lanczos-2 area reduction, as SR prescale and NR inputs use.
+-        tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++        // G2b: linear-light Lanczos-2 area reduction, as SR prescale and NR inputs use. It reduces the restored picture when it ran.
++        tracker_.transition(list,restoredFull?compressionRestoreRgba_.Get():srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+-        recordLanczos2Reduce(list,workReducePass_,srcW_,srcH_,workW_,workH_,desc_.hdrWorking(),0,1);
++        recordLanczos2Reduce(list,workReducePass_,srcW_,srcH_,workW_,workH_,desc_.hdrWorking(),restoredFull?2u:0u,1);
+         tracker_.uavBarrier(list,workRgba_.Get());
+         tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+-    } else if(workRgba_.Get()!=srcRgba_.Get() || (desc_.compressionRestore&&compressionRestorePass_.pso&&contentInput==compressionRestoreRgba_.Get())) {
+-        if(desc_.compressionRestore&&compressionRestorePass_.pso&&contentInput==compressionRestoreRgba_.Get()){
++    } else if(workRgba_.Get()!=srcRgba_.Get() || restoredFull) {
++        if(restoredFull&&srcW_==workW_&&srcH_==workH_){
+             tracker_.transition(list,compressionRestoreRgba_.Get(),D3D12_RESOURCE_STATE_COPY_SOURCE);
+             tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+             list->CopyResource(workRgba_.Get(),compressionRestoreRgba_.Get());
+             tracker_.transition(list,workRgba_.Get(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+         }else{
+-            tracker_.transition(list,srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++            tracker_.transition(list,restoredFull?compressionRestoreRgba_.Get():srStageInput(),D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+             tracker_.transition(list, workRgba_.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+             const float constants[8] = {
+                 uintBits(srcW_), uintBits(srcH_),
+                 uintBits(workW_), uintBits(workH_), 0, 0, 0, 0 };
+-            blitPass_.bind(list, constants, gpuHandleOf(blitPass_,18).ptr, gpuHandleOf(blitPass_, 1).ptr);
++            blitPass_.bind(list, constants, gpuHandleOf(blitPass_,restoredFull?26:18).ptr, gpuHandleOf(blitPass_, 1).ptr);
+             list->Dispatch((workW_ + 15) / 16, (workH_ + 15) / 16, 1);
+             tracker_.uavBarrier(list, workRgba_.Get());
+             tracker_.transition(list, workRgba_.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+@@ -6877,7 +6897,7 @@ uint64_t EnhanceGraph::failedNgxResult() const {
+ bool EnhanceGraph::applySettings(const engine::EnhancementSettings& s,const EnhanceGraphDesc* planned){
+     if(!s.validate().empty()||s.videoDenoiseEnabled!=desc_.videoDenoiseEnabled||
+        s.contentAwareDescale!=desc_.contentAwareDescaleRequested||
+-       s.compressionRestoreRuns(desc_.stillImage)!=desc_.compressionRestore||
++       engine::compressionRestoreRunsWith(s,desc_.stillImage,desc_.enableSr,engine::currentVideoSrQuality(desc_.videoSrQuality))!=desc_.compressionRestore||
+        s.hdrDetailRestoreRuns()!=desc_.hdrDetailRestore)return false;
+     const bool amdAdapter=context_.adapter().vendorId==0x1002;
+     const bool nextAmdObject=desc_.enableFg&&desc_.fgMultiplier>1&&s.usesAmdObjectFlow(amdAdapter);
+diff --git a/src/ui/QmlPlayerBridge.cpp b/src/ui/QmlPlayerBridge.cpp
+index 6198b238..cac0c6eb 100644
+--- a/src/ui/QmlPlayerBridge.cpp
++++ b/src/ui/QmlPlayerBridge.cpp
+@@ -151,6 +151,9 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
+         const double gpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - gpuStart).count();
+         veyra::log::info("startup", std::format("stage=gpu-enum-ready adapters={} elapsedMs={:.1f}", impl_->gpuAdapters.size(), gpuMs));
+     }
++    connect(this,&QmlPlayerBridge::mediaStateChanged,this,&QmlPlayerBridge::researchStageStatusChanged);
++    connect(this,&QmlPlayerBridge::settingsChanged,this,&QmlPlayerBridge::researchStageStatusChanged);
++    connect(this,&QmlPlayerBridge::chainChanged,this,&QmlPlayerBridge::researchStageStatusChanged);
+     connect(this,&QmlPlayerBridge::chainChanged,this,[this]{++impl_->telemetryGeneration;});
+     connect(this,&QmlPlayerBridge::settingsChanged,this,[this]{++impl_->telemetryGeneration;});
+     connect(this,&QmlPlayerBridge::mediaStateChanged,this,
+diff --git a/src/ui/bridge/Status.cpp b/src/ui/bridge/Status.cpp
+index c16f206f..0ad74d15 100644
+--- a/src/ui/bridge/Status.cpp
++++ b/src/ui/bridge/Status.cpp
+@@ -1,6 +1,7 @@
+ // QML bridge: Status responsibilities.
+ #include "veyra/media/FormatBadgeWindow.h"
+ #include "../QmlPlayerBridge_p.h"
++#include "veyra/engine/SrStagePlan.h"
+ #include <unordered_map>
+
+ namespace veyra::ui {
+@@ -172,26 +173,52 @@ QString QmlPlayerBridge::smartSrStatus() const {
+     return tr("画面不是放大输出，按原画面处理");
+ }
+ // The AMD research stages as the settings and the running graph have them: empty when a stage is off or doing
+-// its work, otherwise the reason it has no effect right now. Same predicates as describeStages().
++// its work, otherwise the reason it has no effect right now. "descaleAvailable" is whether content-aware descale can
++// run for the requested SR at this source (the editor enables its switch from it). Eligibility reads the same planning
++// decision as describeStages() (engine::contentAwareDescaleBlock, including whether a requested double SR really runs at
++// this source size), never the saved request alone. Facts only the running graph knows (a stage ahead of SR, the
++// detected render size) are reported only while that graph is the one built from the settings shown.
+ QVariantMap QmlPlayerBridge::researchStageStatus() const {
+     const auto& s = impl_->snapshot;
+-    const auto& want = settings();
++    const auto want = settings();
++    engine::StageRequest request;
++    request.sr = want.sr;
++    request.width = s.sourceWidth;
++    request.height = s.sourceHeight;
++    request.stillImage = s.image;
++    request.liveSource = s.capture;
++    const auto vendor = primaryGpuVendor();
++    request.nvidiaAdapter = vendor == 0x10de;
++    request.amdAdapter = vendor == 0x1002;
++    const auto block = engine::contentAwareDescaleBlock(request, want);
++    const bool graphCurrent = s.running && !s.applying && s.applied.sameVideoConfiguration(want);
+     QVariantMap out;
+     QString descale;
+     if (want.contentAwareDescale) {
+-        const bool spatial = want.videoSrQuality == engine::kVideoSrFsr || want.videoSrQuality == engine::kVideoSrNis;
+-        if (!want.sr) descale = tr("需要先开启超分");
+-        else if (!spatial) descale = tr("需要 FSR 3.1 或 NIS 超分");
+-        else if (want.dualSrEnabled) descale = tr("双重超分或超分后缩回开启时不使用。");
+-        else if (s.image) descale = tr("静态图片不使用此处理");
+-        else if (s.running && s.smartSrBlocked)
+-            descale = tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），内容感知逆缩放未运行；请关闭，或移到超分之后。");
+-        else if (s.running && !s.applying) descale = smartSrStatus();
++        switch (block) {
++        case engine::DescaleBlock::SrOff: descale = tr("需要先开启超分"); break;
++        case engine::DescaleBlock::Algorithm: descale = tr("需要 FSR 3.1 或 NIS 超分"); break;
++        case engine::DescaleBlock::StillImage: descale = tr("静态图片不使用此处理"); break;
++        case engine::DescaleBlock::DualSr: descale = tr("双重超分正在生效时不使用。"); break;
++        case engine::DescaleBlock::OutputShrink: descale = tr("超分后缩回开启时不使用。"); break;
++        case engine::DescaleBlock::Export:
++        case engine::DescaleBlock::None:
++            if (graphCurrent && s.smartSrBlocked)
++                descale = tr("超分之前有会改动画面的处理（NR、降噪、抗锯齿或美颜），内容感知逆缩放未运行；请关闭，或移到超分之后。");
++            else if (graphCurrent) descale = smartSrStatus();
++            break;
++        }
+     }
++    out[QStringLiteral("descaleAvailable")] = block == engine::DescaleBlock::None;
+     out[QStringLiteral("descale")] = descale;
+-    out[QStringLiteral("compression")] = !want.compressionRestore ? QString{}
+-        : want.compressionRestoreStrength <= 0.0f ? tr("强度为 0 时不运行")
+-        : s.image ? tr("静态图片不使用此处理") : QString{};
++    QString compression;
++    if (want.compressionRestore) {
++        if (want.compressionRestoreStrength <= 0.0f) compression = tr("强度为 0 时不运行");
++        else if (s.image) compression = tr("静态图片不使用此处理");
++        else if (request.width && request.height && engine::compressionRestoreBlocked(request, want))
++            compression = tr("当前超分算法不支持压缩伪影修复，此处理未运行。");
++    }
++    out[QStringLiteral("compression")] = compression;
+     out[QStringLiteral("hdrDetail")] = !want.hdrDetailRestore ? QString{}
+         : want.hdrDetailRestoreStrength <= 0.0f ? tr("强度为 0 时不运行") : QString{};
+     return out;
+diff --git a/tests/integration/CompressionRestoreRoutingTests.cpp b/tests/integration/CompressionRestoreRoutingTests.cpp
+new file mode 100644
+index 00000000..80412ffe
+--- /dev/null
++++ b/tests/integration/CompressionRestoreRoutingTests.cpp
+@@ -0,0 +1,180 @@
++#include "veyra/pipeline/EnhanceGraph.h"
++#include "veyra/engine/GraphDescription.h"
++#include "veyra/gfx/D3D12DeviceContext.h"
++#include "veyra/gfx/CommandSlotRing.h"
++#include "veyra/sink/ImageExportSink.h"
++#include "veyra/RuntimePaths.h"
++#include "veyra/Log.h"
++#include <algorithm>
++#include <cstdint>
++#include <cstdlib>
++#include <filesystem>
++#include <iostream>
++#include <string>
++#include <vector>
++extern "C" {
++#include <libavutil/frame.h>
++#include <libavutil/pixfmt.h>
++}
++
++// Compression restoration must reach whatever consumes the picture ahead of SR: the single NIS pass, both passes of a
++// mixed double SR with a real reduction, and the monitor-reduced preview without SR (audit f8e7bafa, finding F2).
++// The assertions are on output pixels: the restored run must differ from the unrestored run on a block-edge fixture,
++// must not change a flat field, and the unrestored run must reproduce itself, so a difference can only come from the stage.
++// Readbacks are restricted to this test; these are not playback timings.
++using namespace veyra;
++
++namespace {
++struct Case {
++    const char* name;
++    bool sr;
++    bool dual;
++    unsigned width, height;
++    pipeline::Extent baseCap;
++};
++
++void fill(AVFrame* frame, bool flat) {
++    const int w = frame->width, h = frame->height;
++    for (int y = 0; y < h; ++y) {
++        for (int x = 0; x < w; ++x) {
++            auto* p = frame->data[0] + size_t(y) * frame->linesize[0] + size_t(x) * 4;
++            int value = 128;
++            if (!flat) {
++                const int gradient = 60 + x * 100 / w;
++                const int block = ((x / 8 + y / 8) % 2) ? 5 : -5;
++                const int edge = x > w / 2 ? 70 : 0;
++                const int ringing = (std::abs(x - w / 2) < 6 && (x + y) % 3 == 0) ? ((x % 2) ? 9 : -9) : 0;
++                value = std::clamp(gradient + block + edge + ringing, 0, 255);
++            }
++            p[0] = uint8_t(value);
++            p[1] = uint8_t(value);
++            p[2] = uint8_t(std::clamp(value + 8, 0, 255));
++            p[3] = 255;
++        }
++    }
++}
++
++struct Difference {
++    uint64_t changed = 0;
++    int maxStep = 0;
++    bool comparable = false;
++};
++Difference difference(const sink::RgbaImage& a, const sink::RgbaImage& b) {
++    Difference d;
++    if (!a.width || !a.height || a.width != b.width || a.height != b.height || a.pixels.size() != b.pixels.size()) return d;
++    d.comparable = true;
++    for (size_t i = 0; i < a.pixels.size(); ++i) {
++        if (i % 4 == 3) continue;
++        const int step = std::abs(int(a.pixels[i]) - int(b.pixels[i]));
++        d.changed += step != 0;
++        d.maxStep = std::max(d.maxStep, step);
++    }
++    return d;
++}
++
++bool render(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ring, const Case& test, bool restore, bool flat,
++            bool& graphRestores, sink::RgbaImage& image) {
++    engine::EnhancementSettings settings;
++    settings.nr = false;
++    settings.sr = test.sr;
++    settings.multiplier = 1;
++    settings.videoSrQuality = engine::kVideoSrNis;
++    settings.srTarget = pipeline::SrTarget::Qhd;
++    settings.srMotion = engine::MotionSource::Zero;
++    if (test.dual) {
++        settings.dualSrEnabled = true;
++        settings.dualSrQuality = engine::kVideoSrNis;
++        settings.dualSrTarget = pipeline::SrTarget::Qhd;
++        settings.srPrescale = pipeline::SrPrescale::P720;
++    }
++    settings.compressionRestore = restore;
++    settings.compressionRestoreStrength = 1.0f;
++    engine::StageRequest request;
++    request.sr = test.sr;
++    request.width = test.width;
++    request.height = test.height;
++    request.amdAdapter = true;
++    request.nvidiaAdapter = false;
++    request.baseCap = test.baseCap;
++    pipeline::EnhanceGraphDesc desc;
++    engine::describeStages(request, settings, desc);
++    desc.rgbInput = true;
++    desc.runtimeAbsPath = runtime::localRuntimeDirectory().wstring();
++    graphRestores = desc.compressionRestore;
++    if (restore != desc.compressionRestore) {
++        std::cout << "ROUTING_CASE name=" << test.name << " description does not match the request restore=" << restore << std::endl;
++        return false;
++    }
++    if (test.dual != desc.dualSr || test.sr != desc.enableSr || (test.baseCap.valid() && !desc.previewDisplayReduced)) {
++        std::cout << "ROUTING_CASE name=" << test.name << " description is not the intended route dual=" << desc.dualSr
++                  << " sr=" << desc.enableSr << " reduced=" << desc.previewDisplayReduced << std::endl;
++        return false;
++    }
++    pipeline::EnhanceGraph graph(ctx, ring);
++    if (!graph.initialize(desc) || !graph.createViews()) return false;
++    AVFrame* frame = av_frame_alloc();
++    frame->format = AV_PIX_FMT_RGBA;
++    frame->width = int(request.width);
++    frame->height = int(request.height);
++    if (av_frame_get_buffer(frame, 32) < 0) {
++        av_frame_free(&frame);
++        return false;
++    }
++    fill(frame, flat);
++    frame->color_range = AVCOL_RANGE_JPEG;
++    frame->colorspace = AVCOL_SPC_RGB;
++    pipeline::EnhanceGraph::FrameOutputs out;
++    bool passed = true;
++    for (unsigned i = 0; i < 3 && passed; ++i) {
++        out = {};
++        passed = graph.process(frame, i * 33.333333, i == 0, out, i + 1) && ring.waitIdle();
++    }
++    if (passed) passed = sink::readRgba8(ctx, ring, graph.videoFrameResource(out.videoSlot), image);
++    out = {};
++    ring.drainQueue();
++    graph.shutdown();
++    av_frame_free(&frame);
++    return passed;
++}
++}
++
++int main(int argc, char** argv) {
++    if (argc < 2) return 2;
++    const std::filesystem::path directory = argv[1];
++    std::filesystem::create_directories(directory);
++    Logger::instance().openFile((directory / L"engine.log").wstring());
++    gfx::D3D12DeviceContext ctx;
++    gfx::CommandSlotRing ring;
++    Status status;
++    gfx::DeviceContextDesc device;
++    if (!ctx.initialize(device, status) || !ring.initialize(ctx.device(), ctx.directQueue(), ctx.fence(), ctx.fenceEvent(), 4, status)) return 2;
++    const std::vector<Case> cases{
++        {"single-nis", true, false, 1280, 720, {}},
++        {"mixed-double-nis-reduction", true, true, 1280, 720, {}},
++        {"sr-off-reduced-preview", false, false, 1280, 720, {640, 360}},
++        {"sr-off-same-size", false, false, 1280, 720, {}},
++    };
++    bool ok = true;
++    for (const auto& test : cases) {
++        sink::RgbaImage off, offAgain, on, flatOff, flatOn;
++        bool unused = false, restores = false;
++        bool passed = render(ctx, ring, test, false, false, unused, off) && render(ctx, ring, test, false, false, unused, offAgain) &&
++                      render(ctx, ring, test, true, false, restores, on) && render(ctx, ring, test, false, true, unused, flatOff) &&
++                      render(ctx, ring, test, true, true, unused, flatOn);
++        const auto repeat = passed ? difference(off, offAgain) : Difference{};
++        const auto effect = passed ? difference(off, on) : Difference{};
++        const auto flat = passed ? difference(flatOff, flatOn) : Difference{};
++        const bool reproducible = repeat.comparable && repeat.changed == 0;
++        const bool restored = effect.comparable && effect.changed > 1000;
++        const bool flatKept = flat.comparable && flat.maxStep <= 1;
++        const bool caseOk = passed && restores && reproducible && restored && flatKept;
++        std::cout << "ROUTING_CASE name=" << test.name << " rendered=" << passed << " graphRestores=" << restores
++                  << " reproducible=" << reproducible << " blockEdgeChannelsChanged=" << effect.changed
++                  << " flatMaxStep=" << flat.maxStep << " passed=" << caseOk << std::endl;
++        ok = ok && caseOk;
++    }
++    ring.shutdown();
++    ctx.shutdown();
++    std::cout << "ROUTING_RESULT passed=" << ok << std::endl;
++    return ok ? 0 : 1;
++}
+diff --git a/tests/integration/ResearchStagePreferenceTests.cpp b/tests/integration/ResearchStagePreferenceTests.cpp
+index 2356a82e..bef874c3 100644
+--- a/tests/integration/ResearchStagePreferenceTests.cpp
++++ b/tests/integration/ResearchStagePreferenceTests.cpp
+@@ -87,6 +87,15 @@ int main(int argc, char** argv) {
+         check(status.value(QStringLiteral("descale")).toString().isEmpty() && status.value(QStringLiteral("compression")).toString().isEmpty() &&
+               status.value(QStringLiteral("hdrDetail")).toString().isEmpty(),
+               "an idle bridge reports nothing to explain for stages that can run");
++        check(status.contains(QStringLiteral("descaleAvailable")),
++              "the status carries the planned descale eligibility the editor enables its switch from");
++        check(!status.value(QStringLiteral("descaleAvailable")).toBool(),
++              "an idle bridge on the default (non-FSR, non-NIS) SR reports descale as not eligible");
++        int statusNotifications = 0;
++        QObject::connect(bridge.get(), &veyra::ui::QmlPlayerBridge::researchStageStatusChanged, [&] { ++statusNotifications; });
++        bridge->setCompressionRestoreStrength(65);
++        check(statusNotifications > 0, "a settings edit notifies the research stage status, not only a media state change");
++        bridge->setCompressionRestoreStrength(80);
+         bridge->setCompressionRestoreStrength(0);
+         bridge->setHdrDetailRestoreStrength(0);
+         const auto zero = bridge->researchStageStatus();
+diff --git a/tests/qml/QuickSmokeTests.cpp b/tests/qml/QuickSmokeTests.cpp
+index bf81b4a1..2f7b2605 100644
+--- a/tests/qml/QuickSmokeTests.cpp
++++ b/tests/qml/QuickSmokeTests.cpp
+@@ -222,7 +222,7 @@ QtObject {
+     property int compressionRestoreStrength: 50
+     property bool hdrDetailRestore: false
+     property int hdrDetailRestoreStrength: 50
+-    property var researchStageStatus: ({descale: "", compression: "", hdrDetail: ""})
++    property var researchStageStatus: ({descaleAvailable: true, descale: "", compression: "", hdrDetail: ""})
+     property int srPrescale: 3
+     property int dualSrTargetIndex: 2
+     property int fsrSrSharpness: 0
+diff --git a/tests/qml/quick/tst_research_stages.qml b/tests/qml/quick/tst_research_stages.qml
+index da561180..3807923a 100644
+--- a/tests/qml/quick/tst_research_stages.qml
++++ b/tests/qml/quick/tst_research_stages.qml
+@@ -30,7 +30,7 @@ Item {
+             veyra.compressionRestoreStrength = 50
+             veyra.hdrDetailRestore = false
+             veyra.hdrDetailRestoreStrength = 50
+-            veyra.researchStageStatus = {descale: "", compression: "", hdrDetail: ""}
++            veyra.researchStageStatus = {descaleAvailable: true, descale: "", compression: "", hdrDetail: ""}
+         }
+         function cleanup() { veyra.effectCapabilities = savedCapabilities; veyra.videoSrQuality = 2 }
+         function child(name) {
+@@ -57,17 +57,34 @@ Item {
+             child("research-hdr-detail-strength").moved(80)
+             compare(veyra.hdrDetailRestoreStrength, 80)
+         }
+-        function test_descale_needs_fsr_or_nis() {
+-            veyra.videoSrQuality = 2
+-            verify(!child("research-descale-toggle").parent.enabled, "RTX SR cannot turn descale on")
+-            veyra.videoSrQuality = 5
+-            verify(child("research-descale-toggle").parent.enabled, "FSR can")
+-            veyra.videoSrQuality = 24
+-            verify(child("research-descale-toggle").parent.enabled, "NIS can")
++        // The switch follows the eligibility the bridge computes from the running plan (descaleAvailable), not the
++        // saved double SR request: a requested double SR that the sizing leaves ineffective keeps descale usable.
++        function test_descale_access_follows_planned_eligibility() {
++            const toggle = child("research-descale-toggle").parent
++            veyra.researchStageStatus = {descaleAvailable: false, descale: "", compression: "", hdrDetail: ""}
++            verify(!toggle.enabled, "an ineligible plan (RTX SR, SR off, effective double SR) cannot turn descale on")
++            veyra.researchStageStatus = {descaleAvailable: true, descale: "", compression: "", hdrDetail: ""}
++            verify(toggle.enabled, "FSR or NIS with no running double SR can")
+             veyra.dualSrEnabled = true
+-            verify(!child("research-descale-toggle").parent.enabled, "double SR cannot")
++            verify(toggle.enabled, "a saved double SR request alone does not take access away")
++            veyra.researchStageStatus = {descaleAvailable: false, descale: "double SR notice", compression: "", hdrDetail: ""}
++            verify(!toggle.enabled, "an effective double SR does")
+             veyra.contentAwareDescale = true
+-            verify(child("research-descale-toggle").parent.enabled, "an enabled stage can always be switched off")
++            verify(toggle.enabled, "an enabled stage can always be switched off")
++            compare(child("research-descale-note").text, "double SR notice")
++        }
++        function test_descale_access_reads_status_on_sizing_edit() {
++            const toggle = child("research-descale-toggle").parent
++            veyra.researchStageStatus = Qt.binding(function() {
++                return {descaleAvailable: !(veyra.dualSrEnabled && veyra.srPrescale === 1), descale: "", compression: "", hdrDetail: ""}
++            })
++            veyra.dualSrEnabled = true
++            veyra.srPrescale = 3
++            verify(toggle.enabled, "a prescale that leaves the second pass ineffective keeps access")
++            veyra.srPrescale = 1
++            verify(!toggle.enabled, "a sizing-only edit that makes double SR effective removes it")
++            veyra.srPrescale = 3
++            verify(toggle.enabled, "and the reverse edit returns it")
+         }
+         function test_gating_reason_and_status_note() {
+             const caps = Object.assign({}, veyra.effectCapabilities)
+@@ -76,9 +93,9 @@ Item {
+             verify(!child("research-hdr-detail-toggle").parent.enabled)
+             compare(child("research-hdr-detail-note").text, "no shader")
+             veyra.hdrDetailRestore = true
+-            veyra.researchStageStatus = {descale: "", compression: "", hdrDetail: ""}
++            veyra.researchStageStatus = {descaleAvailable: true, descale: "", compression: "", hdrDetail: ""}
+             veyra.contentAwareDescale = true
+-            veyra.researchStageStatus = {descale: "blocked note", compression: "", hdrDetail: ""}
++            veyra.researchStageStatus = {descaleAvailable: true, descale: "blocked note", compression: "", hdrDetail: ""}
+             compare(child("research-descale-note").text, "blocked note")
+             compare(child("research-descale-note").visible, true)
+         }
