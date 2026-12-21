@@ -389,9 +389,11 @@ struct VfgAmdDmlBackend::Impl {
     ComPtr<IDMLCommandRecorder> dmlRecorder;
     ComPtr<IDMLCommandRecorder> asyncDmlRecorder;
     ComPtr<ID3D12Resource> dmlPersistentBuf;
+    ComPtr<ID3D12Resource> dmlPersistentBufAsync;
     ComPtr<ID3D12Resource> dmlTempBuf;
     ComPtr<ID3D12Resource> dmlTempBufAsync;
     ComPtr<ID3D12Resource> dmlStaticConstBuf;
+    ComPtr<ID3D12Resource> dmlStaticConstBufAsync;
     uint64_t dmlTempBytes = 0;
     uint64_t dmlTempAsyncBytes = 0;
     uint32_t dmlDescTotal = 0;
@@ -523,6 +525,13 @@ struct VfgAmdDmlBackend::Impl {
     ComPtr<ID3D12Resource> staticUpload;
     uint8_t* tUploadMapped = nullptr;
     uint32_t miniCursor = 0;
+    uint32_t tUploadCursor = 0;
+
+    uint32_t nextUploadSlot() {
+        const uint32_t slot = tUploadCursor;
+        tUploadCursor = (tUploadCursor + 1u) % kCmdRingSlots;
+        return slot;
+    }
 
     // Dedicated async compute queue for bit-exact 3X/4X coarse-flow lookahead overlap
     static constexpr uint32_t kAsyncRingSlots = 16u;
@@ -695,9 +704,11 @@ struct VfgAmdDmlBackend::Impl {
         for (auto& o : dmlHighFlowB0Async) o = {};
         dmlHighFlowB1 = {};
         dmlPersistentBuf.Reset();
+        dmlPersistentBufAsync.Reset();
         dmlTempBuf.Reset();
         dmlTempBufAsync.Reset();
         dmlStaticConstBuf.Reset();
+        dmlStaticConstBufAsync.Reset();
         dmlRecorder.Reset();
         asyncDmlRecorder.Reset();
         dmlTempBytes = 0;
@@ -1337,19 +1348,40 @@ struct VfgAmdDmlBackend::Impl {
         };
 
         uint64_t maxAsyncTempBytes = 0;
+        std::vector<uint64_t> asyncPersistOff(opCount, 0);
+        uint64_t totalAsyncPersistBytes = 0;
+        bool hasAsyncSpecs = false;
+        std::vector<bool> opUsedAsync(opCount, false);
         for (const auto& spec : bindSpecs) {
             if (spec.useAsyncTemp) {
+                hasAsyncSpecs = true;
                 maxAsyncTempBytes = std::max(maxAsyncTempBytes, opProps[spec.uniqueOpIdx].TemporaryResourceSize);
+                opUsedAsync[spec.uniqueOpIdx] = true;
+            }
+        }
+        for (size_t i = 0; i < opCount; ++i) {
+            if (opUsedAsync[i] && persistSize[i] > 0) {
+                asyncPersistOff[i] = totalAsyncPersistBytes;
+                totalAsyncPersistBytes += alignUp(persistSize[i], 256u);
             }
         }
         dmlTempBytes = alignUp(std::max<uint64_t>(maxTempBytes, 256u), 256u);
         dmlTempAsyncBytes = (maxAsyncTempBytes > 0) ? alignUp(maxAsyncTempBytes, 256u) : 0u;
+        const uint64_t asyncConstBytes = hasAsyncSpecs ? totalConstBytes : 0u;
         if (!createDefaultUavBuf(totalPersistBytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, dmlPersistentBuf, "Create(dmlPersistentBuf)") ||
+            !createDefaultUavBuf(totalAsyncPersistBytes, D3D12_RESOURCE_STATE_COPY_DEST, dmlPersistentBufAsync, "Create(dmlPersistentBufAsync)") ||
             !createDefaultUavBuf(dmlTempBytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, dmlTempBuf, "Create(dmlTempBuf)") ||
             !createDefaultUavBuf(dmlTempAsyncBytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, dmlTempBufAsync, "Create(dmlTempBufAsync)") ||
-            !createDefaultUavBuf(totalConstBytes, D3D12_RESOURCE_STATE_COPY_DEST, dmlStaticConstBuf, "Create(dmlStaticConstBuf)")) {
+            !createDefaultUavBuf(totalConstBytes, D3D12_RESOURCE_STATE_COPY_DEST, dmlStaticConstBuf, "Create(dmlStaticConstBuf)") ||
+            !createDefaultUavBuf(asyncConstBytes, D3D12_RESOURCE_STATE_COPY_DEST, dmlStaticConstBufAsync, "Create(dmlStaticConstBufAsync)")) {
             return false;
         }
+        if (dmlPersistentBuf) dmlPersistentBuf->SetName(L"VfgDmlPersistentBuf");
+        if (dmlPersistentBufAsync) dmlPersistentBufAsync->SetName(L"VfgDmlPersistentBufAsync");
+        if (dmlTempBuf) dmlTempBuf->SetName(L"VfgDmlTempBuf");
+        if (dmlTempBufAsync) dmlTempBufAsync->SetName(L"VfgDmlTempBufAsync");
+        if (dmlStaticConstBuf) dmlStaticConstBuf->SetName(L"VfgDmlStaticConstBuf");
+        if (dmlStaticConstBufAsync) dmlStaticConstBufAsync->SetName(L"VfgDmlStaticConstBufAsync");
 
         ComPtr<ID3D12Resource> ownedGpuBuf;
         ComPtr<ID3D12Resource> ownedUploadBuf;
@@ -1472,6 +1504,11 @@ struct VfgAmdDmlBackend::Impl {
             D3D12_RESOURCE_BARRIER b{};
             transitionBarrier(b, dmlStaticConstBuf.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             copyBarriers.push_back(b);
+            if (dmlStaticConstBufAsync) {
+                miniList->CopyBufferRegion(dmlStaticConstBufAsync.Get(), 0, constUploadBuf.Get(), 0, totalConstBytes);
+                transitionBarrier(b, dmlStaticConstBufAsync.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                copyBarriers.push_back(b);
+            }
         }
         if (!copyBarriers.empty()) {
             miniList->ResourceBarrier(UINT(copyBarriers.size()), copyBarriers.data());
@@ -1480,6 +1517,21 @@ struct VfgAmdDmlBackend::Impl {
         miniList->SetDescriptorHeaps(1, initHeaps);
         dmlRecorder->RecordDispatch(miniList.Get(), initializer.Get(), initTable.Get());
         recordUavBarrier(miniList.Get());
+        if (dmlPersistentBufAsync) {
+            D3D12_RESOURCE_BARRIER b{};
+            transitionBarrier(b, dmlPersistentBuf.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            miniList->ResourceBarrier(1, &b);
+            for (size_t i = 0; i < opCount; ++i) {
+                if (opUsedAsync[i] && persistSize[i] > 0) {
+                    miniList->CopyBufferRegion(dmlPersistentBufAsync.Get(), asyncPersistOff[i],
+                                               dmlPersistentBuf.Get(), persistOff[i], persistSize[i]);
+                }
+            }
+            D3D12_RESOURCE_BARRIER postAsync[2]{};
+            transitionBarrier(postAsync[0], dmlPersistentBuf.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            transitionBarrier(postAsync[1], dmlPersistentBufAsync.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+            miniList->ResourceBarrier(2, postAsync);
+        }
         if (!submitMiniSlot(0) || !waitForGpuFence(miniFences[0], "Native DML RecordInitialize")) {
             return false;
         }
@@ -1528,7 +1580,10 @@ struct VfgAmdDmlBackend::Impl {
             cursor += reqDescs;
 
             if (persistSize[idx] > 0) {
-                DML_BUFFER_BINDING pb{dmlPersistentBuf.Get(), persistOff[idx], persistSize[idx]};
+                const bool useAsyncRes = spec.useAsyncTemp && dmlPersistentBufAsync;
+                ID3D12Resource* persistRes = useAsyncRes ? dmlPersistentBufAsync.Get() : dmlPersistentBuf.Get();
+                const uint64_t pOff = useAsyncRes ? asyncPersistOff[idx] : persistOff[idx];
+                DML_BUFFER_BINDING pb{persistRes, pOff, persistSize[idx]};
                 DML_BINDING_DESC pd{DML_BINDING_TYPE_BUFFER, &pb};
                 dst.bindingTable->BindPersistentResource(&pd);
             }
@@ -1546,11 +1601,13 @@ struct VfgAmdDmlBackend::Impl {
                 inBufs[d] = DML_BUFFER_BINDING{buf->res.Get(), 0, buf->alignedBytes};
                 inDescs[d] = DML_BINDING_DESC{DML_BINDING_TYPE_BUFFER, &inBufs[d]};
             }
+            ID3D12Resource* constRes = (spec.useAsyncTemp && dmlStaticConstBufAsync)
+                ? dmlStaticConstBufAsync.Get() : dmlStaticConstBuf.Get();
             for (size_t j = 0; j < g->staticInputs.size(); ++j) {
                 if (!staticLocs[idx][j].ownedByDml) {
                     const uint32_t slotIdx = g->staticInputs[j].inputIndex;
                     inBufs[slotIdx] = DML_BUFFER_BINDING{
-                        dmlStaticConstBuf.Get(), staticLocs[idx][j].offset, staticLocs[idx][j].alignedSize
+                        constRes, staticLocs[idx][j].offset, staticLocs[idx][j].alignedSize
                     };
                     inDescs[slotIdx] = DML_BINDING_DESC{DML_BINDING_TYPE_BUFFER, &inBufs[slotIdx]};
                 }
@@ -2073,8 +2130,13 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
         p.ortGraphReplay = allowOptimized && !p.useNativeDml && !forceOrt;
         retryPlainOrt = p.useNativeDml;
         wchar_t asyncBuf[16]{};
-        const bool asyncOff = (GetEnvironmentVariableW(L"VEYRA_VFG_DML_ASYNC_COARSE", asyncBuf, 16) > 0 && asyncBuf[0] == L'0');
-        p.useAsyncCoarse = p.useNativeDml && !asyncOff && (multiplier >= 3u);
+        const DWORD asyncLen = GetEnvironmentVariableW(L"VEYRA_VFG_DML_ASYNC_COARSE", asyncBuf, 16);
+        const bool asyncOff = (asyncLen > 0 && asyncBuf[0] == L'0');
+        const bool asyncOn = (asyncLen > 0 && asyncBuf[0] == L'1');
+        // On AMD RDNA2/RDNA3, coalesced single-queue native DML avoids compute-queue driver
+        // residency (~54 MiB VRAM) and cuts 2-3 WDDM submits (~2.3-3.5 ms CPU) per pair.
+        const bool defaultAsync = (context.adapter().vendorId != kAmdVendorId);
+        p.useAsyncCoarse = p.useNativeDml && !asyncOff && (asyncOn || defaultAsync) && (multiplier >= 3u);
     }
     if (!p.useNativeDml) {
         if (!p.checkOrt(p.rt.ort->CreateMemoryInfo("DML", OrtDeviceAllocator, 0, OrtMemTypeDefault, &p.dmlMemInfo), "CreateMemoryInfo(DML)") ||
@@ -2135,6 +2197,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
                        SUCCEEDED(p.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&p.asyncSyncFence))) &&
                        SUCCEEDED(p.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&p.asyncDoneFence)));
         if (asyncOk) {
+            p.asyncQueue->SetName(L"VfgDmlAsyncComputeQueue");
             p.asyncFenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
             asyncOk = (p.asyncFenceEvent != nullptr);
         }
@@ -2286,6 +2349,12 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
             addOp(plan.stage2, p.dmlMedStage2, {&p.tMedAttn1Ps, &p.tMedImg2x, &p.tMedMidWarp, &p.tTimestep}, {&p.tMedStage2});
 
             if (!p.initializeNativeDmlOps(uniqueOps, specs)) return fail();
+            if (p.tMedAttn2Ps.res) p.tMedAttn2Ps.res->SetName(L"VfgMedAttn2Ps");
+            if (p.tMedImg4x.res) p.tMedImg4x.res->SetName(L"VfgMedImg4x");
+            if (p.tMedStage1[0].res) p.tMedStage1[0].res->SetName(L"VfgMedStage1_0");
+            if (p.tMedStage1[1].res) p.tMedStage1[1].res->SetName(L"VfgMedStage1_1");
+            if (p.tTimestep.res) p.tTimestep.res->SetName(L"VfgTimestep");
+            if (p.tTimestepAsync.res) p.tTimestepAsync.res->SetName(L"VfgTimestepAsync");
         } else {
             amd_vfg_detail::HighNativeDmlPlan plan;
             try {
@@ -2942,7 +3011,8 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
 }
 
 bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset,
-                                const std::function<void()>& checkpoint) {
+                                const std::function<void()>& checkpoint,
+                                ID3D12GraphicsCommandList* targetList) {
     if (!hasPair()) return false;
     auto& p = *impl_;
     if (p.failed || reset || parity != p.lastPairParity ||
@@ -3111,13 +3181,19 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
 
         // Single-command-list path (2X, profiling, or async disabled)
         p.asyncPending = false;
+        const bool doProf = p.profileOps && p.profHeap && p.profReadback && ((++p.profFrameCounter) == 15u);
+        const bool useExternalList = (targetList != nullptr) && !doProf;
         uint32_t slot = 0;
-        if (!p.acquireMiniSlot(slot)) { p.failed = true; return false; }
-        auto* list = p.miniList.Get();
+        ID3D12GraphicsCommandList* list = targetList;
+        if (useExternalList) {
+            slot = p.nextUploadSlot();
+        } else {
+            if (!p.acquireMiniSlot(slot)) { p.failed = true; return false; }
+            list = p.miniList.Get();
+        }
         ID3D12DescriptorHeap* heaps[] = {p.descHeap.Get()};
         list->SetDescriptorHeaps(1, heaps);
 
-        const bool doProf = p.profileOps && p.profHeap && p.profReadback && ((++p.profFrameCounter) == 15u);
         uint32_t stampIdx = 0;
         if (doProf) {
             p.profLabels.clear();
@@ -3138,7 +3214,9 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
         if (doProf) {
             list->ResolveQueryData(p.profHeap.Get(), D3D12_QUERY_TYPE_TIMESTAMP, 0, stampIdx, p.profReadback.Get(), 0);
         }
-        if (!p.submitMiniSlot(slot)) { p.failed = true; return false; }
+        if (!useExternalList) {
+            if (!p.submitMiniSlot(slot)) { p.failed = true; return false; }
+        }
         p.lastCoarseSlot = 0u;
         if (doProf && p.waitForGpuFence(p.miniFences[slot], "profReadback")) {
             uint64_t* ts = nullptr;
@@ -3366,7 +3444,7 @@ bool VfgAmdDmlBackend::hasPair() const { return false; }
 bool VfgAmdDmlBackend::failed() const { return false; }
 bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, CaptureMode) { return false; }
 bool VfgAmdDmlBackend::refreshInputRegion(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, const D3D12_BOX&) { return false; }
-bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool, const std::function<void()>&) { return false; }
+bool VfgAmdDmlBackend::generate(unsigned, unsigned, unsigned, bool, const std::function<void()>&, ID3D12GraphicsCommandList*) { return false; }
 bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList*, ID3D12Resource*, unsigned, bool) { return false; }
 ID3D12Resource* VfgAmdDmlBackend::shotChangeResults() const { return nullptr; }
 void VfgAmdDmlBackend::reset() {}

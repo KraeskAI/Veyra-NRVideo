@@ -1,0 +1,1072 @@
+{
+  "schemaVersion": "M5Rx6700XtPerfReport/1",
+  "measurementMode": "headless_offline_d3d12_no_swapchain",
+  "physicalDisplayValidated": false,
+  "adapter": {
+    "name": "AMD Radeon RX 6700 XT",
+    "vendorId": "0x1002",
+    "deviceId": "0x73DF",
+    "driverVersion": "32.0.21045.35002",
+    "featureLevel": "12_2",
+    "dedicatedVramMiB": 12242.22
+  },
+  "abComparison5x": {
+    "m5_4k_combo_sdr_default": {
+      "rounds": 5,
+      "label": "m5-4k-combo-sdr-default",
+      "config": {
+        "srMode": "fsr31",
+        "srEnabled": true,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "3.1.5",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": true,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 3840,
+        "workHeight": 2160,
+        "hdrOutput": false,
+        "graphInitMs": 429.688
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": true,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 47.1979,
+          "min": 47.0872,
+          "max": 47.3568
+        },
+        "generatedFps": {
+          "median": 94.3957,
+          "min": 94.1745,
+          "max": 94.7137
+        },
+        "submittedFps": {
+          "median": 141.5936,
+          "min": 141.2617,
+          "max": 142.0705
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 20.0681,
+          "min": 19.8432,
+          "max": 20.1254
+        },
+        "fgBatchP50": {
+          "median": 15.4971,
+          "min": 15.482,
+          "max": 15.5158
+        },
+        "fgSubframe1P50": {
+          "median": 12.877,
+          "min": 12.8588,
+          "max": 12.9001
+        },
+        "fgSubframe2P50": {
+          "median": 2.6012,
+          "min": 2.6007,
+          "max": 2.605
+        },
+        "srP50": {
+          "median": 1.9924,
+          "min": 1.9911,
+          "max": 1.9935
+        },
+        "flowP50": {
+          "median": 0.3405,
+          "min": 0.3403,
+          "max": 0.3408
+        }
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 1.4656,
+          "min": 1.4323,
+          "max": 1.5766
+        },
+        "submitCpuP95": {
+          "median": 1.964,
+          "min": 1.8687,
+          "max": 2.03
+        },
+        "turnaroundP50": {
+          "median": 21.1791,
+          "min": 21.1523,
+          "max": 21.2856
+        },
+        "turnaroundP95": {
+          "median": 21.8731,
+          "min": 21.8025,
+          "max": 22.0715
+        },
+        "fits30To90PairBudget33_3ms": true
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 865.43,
+          "min": 865.43,
+          "max": 865.43
+        },
+        "peak": {
+          "median": 867.18,
+          "min": 867.18,
+          "max": 867.18
+        },
+        "deltaPeak": {
+          "median": 864.27,
+          "min": 864.27,
+          "max": 864.27
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "1863668606F2225D39F65A54B9C1D9E0B5982EEF3830BEE3D8AC2C81957ADA73",
+        "generatedFrameSha256": "68A5285266897B35AADC0111E5EC36A10A3EA96039981945B7062E418DF419B4",
+        "shaDeterministic": true
+      }
+    },
+    "m5_4k_combo_sdr_async1": {
+      "rounds": 5,
+      "label": "m5-4k-combo-sdr-async1",
+      "config": {
+        "srMode": "fsr31",
+        "srEnabled": true,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "3.1.5",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": true,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 3840,
+        "workHeight": 2160,
+        "hdrOutput": false,
+        "graphInitMs": 396.307
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": true,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 47.2246,
+          "min": 47.0787,
+          "max": 47.2946
+        },
+        "generatedFps": {
+          "median": 94.4492,
+          "min": 94.1574,
+          "max": 94.5892
+        },
+        "submittedFps": {
+          "median": 141.6738,
+          "min": 141.2361,
+          "max": 141.8838
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 19.7707,
+          "min": 19.6251,
+          "max": 20.1853
+        },
+        "fgBatchP50": {
+          "median": 15.5233,
+          "min": 15.5119,
+          "max": 15.5731
+        },
+        "fgSubframe1P50": {
+          "median": 13.1583,
+          "min": 13.1357,
+          "max": 13.1718
+        },
+        "fgSubframe2P50": {
+          "median": 2.3628,
+          "min": 2.3605,
+          "max": 2.3652
+        },
+        "srP50": {
+          "median": 1.9987,
+          "min": 1.9941,
+          "max": 2.0071
+        },
+        "flowP50": {
+          "median": 0.3511,
+          "min": 0.3505,
+          "max": 0.3533
+        }
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 3.9528,
+          "min": 3.6368,
+          "max": 4.0464
+        },
+        "submitCpuP95": {
+          "median": 5.0646,
+          "min": 4.9577,
+          "max": 5.3869
+        },
+        "turnaroundP50": {
+          "median": 21.225,
+          "min": 20.9807,
+          "max": 21.331
+        },
+        "turnaroundP95": {
+          "median": 21.7212,
+          "min": 21.6069,
+          "max": 21.922
+        },
+        "fits30To90PairBudget33_3ms": true
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 875.27,
+          "min": 875.27,
+          "max": 875.27
+        },
+        "peak": {
+          "median": 921.65,
+          "min": 921.65,
+          "max": 921.65
+        },
+        "deltaPeak": {
+          "median": 918.74,
+          "min": 918.74,
+          "max": 918.74
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "1863668606F2225D39F65A54B9C1D9E0B5982EEF3830BEE3D8AC2C81957ADA73",
+        "generatedFrameSha256": "68A5285266897B35AADC0111E5EC36A10A3EA96039981945B7062E418DF419B4",
+        "shaDeterministic": true
+      }
+    }
+  },
+  "workloads": {
+    "m5_1080p_vfg_med_3x": {
+      "rounds": 3,
+      "label": "m5-1080p-med-3x",
+      "config": {
+        "srMode": "off",
+        "srEnabled": false,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": false,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 1920,
+        "workHeight": 1080,
+        "hdrOutput": false,
+        "graphInitMs": 181.278
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": true,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 70.9348,
+          "min": 70.8149,
+          "max": 71.1393
+        },
+        "generatedFps": {
+          "median": 141.8696,
+          "min": 141.6298,
+          "max": 142.2785
+        },
+        "submittedFps": {
+          "median": 212.8044,
+          "min": 212.4447,
+          "max": 213.4178
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 13.0577,
+          "min": 13.0482,
+          "max": 13.063
+        },
+        "fgBatchP50": {
+          "median": 12.8103,
+          "min": 12.808,
+          "max": 12.817
+        },
+        "fgSubframe1P50": {
+          "median": 11.137,
+          "min": 11.1342,
+          "max": 11.1469
+        },
+        "fgSubframe2P50": {
+          "median": 1.6672,
+          "min": 1.6672,
+          "max": 1.6684
+        },
+        "srP50": null,
+        "flowP50": null
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 1.0244,
+          "min": 0.997,
+          "max": 1.0851
+        },
+        "submitCpuP95": {
+          "median": 1.3271,
+          "min": 1.2814,
+          "max": 1.3738
+        },
+        "turnaroundP50": {
+          "median": 13.8565,
+          "min": 13.8468,
+          "max": 13.8687
+        },
+        "turnaroundP95": {
+          "median": 14.6528,
+          "min": 14.6078,
+          "max": 14.668
+        },
+        "fits30To90PairBudget33_3ms": true
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 244.16,
+          "min": 244.16,
+          "max": 244.16
+        },
+        "peak": {
+          "median": 245.91,
+          "min": 245.91,
+          "max": 245.91
+        },
+        "deltaPeak": {
+          "median": 243.0,
+          "min": 243.0,
+          "max": 243.0
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "9DC8F662E4EAE0CC02B8A23ABEB17CE1F5B1363839E0F36B884EB33FDAC04CDE",
+        "generatedFrameSha256": "66033E1CA2E02BBA5B02A3A46555D9F077CFBE0AB3ACBB654D2D7A1916F1869F",
+        "shaDeterministic": true
+      }
+    },
+    "m5_4k_combo_sdr_nohud": {
+      "rounds": 3,
+      "label": "m5-4k-combo-sdr-nohud",
+      "config": {
+        "srMode": "fsr31",
+        "srEnabled": true,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "3.1.5",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": false,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 3840,
+        "workHeight": 2160,
+        "hdrOutput": false,
+        "graphInitMs": 409.752
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": true,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 51.6138,
+          "min": 51.5885,
+          "max": 51.7228
+        },
+        "generatedFps": {
+          "median": 103.2277,
+          "min": 103.1769,
+          "max": 103.4455
+        },
+        "submittedFps": {
+          "median": 154.8415,
+          "min": 154.7654,
+          "max": 155.1683
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 17.8819,
+          "min": 17.8703,
+          "max": 17.8852
+        },
+        "fgBatchP50": {
+          "median": 15.0634,
+          "min": 15.0401,
+          "max": 15.0637
+        },
+        "fgSubframe1P50": {
+          "median": 12.6782,
+          "min": 12.67,
+          "max": 12.6862
+        },
+        "fgSubframe2P50": {
+          "median": 2.334,
+          "min": 2.3332,
+          "max": 2.3375
+        },
+        "srP50": {
+          "median": 1.9951,
+          "min": 1.9943,
+          "max": 1.9959
+        },
+        "flowP50": {
+          "median": 0.3404,
+          "min": 0.3402,
+          "max": 0.3408
+        }
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 1.4234,
+          "min": 1.4037,
+          "max": 1.501
+        },
+        "submitCpuP95": {
+          "median": 1.8218,
+          "min": 1.7672,
+          "max": 1.9006
+        },
+        "turnaroundP50": {
+          "median": 19.2089,
+          "min": 19.1851,
+          "max": 19.2514
+        },
+        "turnaroundP95": {
+          "median": 19.8866,
+          "min": 19.8368,
+          "max": 20.0071
+        },
+        "fits30To90PairBudget33_3ms": true
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 801.63,
+          "min": 801.63,
+          "max": 801.63
+        },
+        "peak": {
+          "median": 803.38,
+          "min": 803.38,
+          "max": 803.38
+        },
+        "deltaPeak": {
+          "median": 800.47,
+          "min": 800.47,
+          "max": 800.47
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "1863668606F2225D39F65A54B9C1D9E0B5982EEF3830BEE3D8AC2C81957ADA73",
+        "generatedFrameSha256": "86E7DACFB3CED1B63AE631AF10E0E42652A54FCED8E4CC9FB631C647DD269D70",
+        "shaDeterministic": true
+      }
+    },
+    "m5_4k_combo_hdr10_hud": {
+      "rounds": 3,
+      "label": "m5-4k-combo-hdr10-hud",
+      "config": {
+        "srMode": "fsr31",
+        "srEnabled": true,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "3.1.5",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": true,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 3840,
+        "workHeight": 2160,
+        "hdrOutput": true,
+        "graphInitMs": 436.383
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": true,
+        "bitDepth": 10,
+        "preloadDecode": true,
+        "sha256": "4BDB0E8A5197A1B5BBA0E0C9AC747B5A4E2F39C13655064028864F1A5E9C85C0"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 43.4533,
+          "min": 43.2835,
+          "max": 43.4563
+        },
+        "generatedFps": {
+          "median": 86.9066,
+          "min": 86.567,
+          "max": 86.9126
+        },
+        "submittedFps": {
+          "median": 130.3599,
+          "min": 129.8505,
+          "max": 130.3689
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 20.4749,
+          "min": 20.2607,
+          "max": 20.4761
+        },
+        "fgBatchP50": {
+          "median": 15.5151,
+          "min": 15.4898,
+          "max": 15.5532
+        },
+        "fgSubframe1P50": {
+          "median": 12.8602,
+          "min": 12.8597,
+          "max": 12.8618
+        },
+        "fgSubframe2P50": {
+          "median": 2.6014,
+          "min": 2.6011,
+          "max": 2.6016
+        },
+        "srP50": {
+          "median": 2.1522,
+          "min": 2.1512,
+          "max": 2.1524
+        },
+        "flowP50": {
+          "median": 0.3409,
+          "min": 0.3402,
+          "max": 0.3411
+        }
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 3.0019,
+          "min": 2.9732,
+          "max": 3.0683
+        },
+        "submitCpuP95": {
+          "median": 3.6594,
+          "min": 3.6208,
+          "max": 3.8407
+        },
+        "turnaroundP50": {
+          "median": 22.9618,
+          "min": 22.9342,
+          "max": 23.002
+        },
+        "turnaroundP95": {
+          "median": 23.8172,
+          "min": 23.8146,
+          "max": 23.9978
+        },
+        "fits30To90PairBudget33_3ms": true
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 932.44,
+          "min": 932.44,
+          "max": 932.44
+        },
+        "peak": {
+          "median": 934.19,
+          "min": 934.19,
+          "max": 934.19
+        },
+        "deltaPeak": {
+          "median": 931.28,
+          "min": 931.28,
+          "max": 931.28
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "4CA90AED20DD9C662A2B424686D7BE8CD04B31EA6319649D0CAC0A2FEC4AD64D",
+        "generatedFrameSha256": "170DD8AB3A783315BDC4C1D8EF16D38469C4A3DCBCFB8793BFE925F6FA2AE9D3",
+        "shaDeterministic": true
+      }
+    },
+    "m5_4k_combo_sdr_decode": {
+      "rounds": 3,
+      "label": "m5-4k-combo-sdr-decode",
+      "config": {
+        "srMode": "fsr31",
+        "srEnabled": true,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "3.1.5",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": true,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 3840,
+        "workHeight": 2160,
+        "hdrOutput": false,
+        "graphInitMs": 416.371
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": false,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 44.6695,
+          "min": 44.5901,
+          "max": 46.0615
+        },
+        "generatedFps": {
+          "median": 89.339,
+          "min": 89.1802,
+          "max": 92.123
+        },
+        "submittedFps": {
+          "median": 134.0085,
+          "min": 133.7703,
+          "max": 138.1845
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 20.0634,
+          "min": 20.0624,
+          "max": 20.1396
+        },
+        "fgBatchP50": {
+          "median": 15.5697,
+          "min": 15.5103,
+          "max": 15.6078
+        },
+        "fgSubframe1P50": {
+          "median": 12.8936,
+          "min": 12.8865,
+          "max": 12.8973
+        },
+        "fgSubframe2P50": {
+          "median": 2.604,
+          "min": 2.6037,
+          "max": 2.6044
+        },
+        "srP50": {
+          "median": 1.9936,
+          "min": 1.9921,
+          "max": 1.995
+        },
+        "flowP50": {
+          "median": 0.3402,
+          "min": 0.3384,
+          "max": 0.341
+        }
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 1.6813,
+          "min": 1.556,
+          "max": 1.7196
+        },
+        "submitCpuP95": {
+          "median": 2.0333,
+          "min": 1.9049,
+          "max": 2.0835
+        },
+        "turnaroundP50": {
+          "median": 21.479,
+          "min": 21.2646,
+          "max": 21.5631
+        },
+        "turnaroundP95": {
+          "median": 22.1387,
+          "min": 22.0724,
+          "max": 22.2929
+        },
+        "fits30To90PairBudget33_3ms": true
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 865.43,
+          "min": 865.43,
+          "max": 865.43
+        },
+        "peak": {
+          "median": 867.18,
+          "min": 867.18,
+          "max": 867.18
+        },
+        "deltaPeak": {
+          "median": 864.27,
+          "min": 864.27,
+          "max": 864.27
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "1863668606F2225D39F65A54B9C1D9E0B5982EEF3830BEE3D8AC2C81957ADA73",
+        "generatedFrameSha256": "68A5285266897B35AADC0111E5EC36A10A3EA96039981945B7062E418DF419B4",
+        "shaDeterministic": true
+      }
+    },
+    "m5_4k_vfg_med_4x_hud": {
+      "rounds": 3,
+      "label": "m5-4k-med-4x-hud",
+      "config": {
+        "srMode": "fsr31",
+        "srEnabled": true,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "3.1.5",
+        "fgMode": "vfg-med",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 4,
+        "vfgQuality": 1,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": true,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 3840,
+        "workHeight": 2160,
+        "hdrOutput": false,
+        "graphInitMs": 434.414
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": true,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 41.843,
+          "min": 41.8101,
+          "max": 42.0126
+        },
+        "generatedFps": {
+          "median": 125.529,
+          "min": 125.4302,
+          "max": 126.0378
+        },
+        "submittedFps": {
+          "median": 167.372,
+          "min": 167.2403,
+          "max": 168.0504
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 22.746,
+          "min": 22.3859,
+          "max": 22.8079
+        },
+        "fgBatchP50": {
+          "median": 18.6148,
+          "min": 18.1878,
+          "max": 18.7317
+        },
+        "fgSubframe1P50": {
+          "median": 12.901,
+          "min": 12.8982,
+          "max": 12.9162
+        },
+        "fgSubframe2P50": {
+          "median": 2.6066,
+          "min": 2.6061,
+          "max": 2.6089
+        },
+        "srP50": {
+          "median": 1.9969,
+          "min": 1.9963,
+          "max": 1.9971
+        },
+        "flowP50": {
+          "median": 0.3407,
+          "min": 0.3406,
+          "max": 0.3419
+        }
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 1.5808,
+          "min": 1.5177,
+          "max": 1.6378
+        },
+        "submitCpuP95": {
+          "median": 2.0362,
+          "min": 1.8994,
+          "max": 2.0494
+        },
+        "turnaroundP50": {
+          "median": 23.8937,
+          "min": 23.8175,
+          "max": 23.9156
+        },
+        "turnaroundP95": {
+          "median": 24.464,
+          "min": 24.2745,
+          "max": 24.6036
+        },
+        "fits30To90PairBudget33_3ms": false
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 929.42,
+          "min": 929.42,
+          "max": 929.42
+        },
+        "peak": {
+          "median": 931.17,
+          "min": 931.17,
+          "max": 931.17
+        },
+        "deltaPeak": {
+          "median": 928.27,
+          "min": 928.27,
+          "max": 928.27
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "61E48E86A4404AFB9020F799AA775690C1C647BE2C49DCDF18D8E94EF45697F6",
+        "generatedFrameSha256": "9DF3495373D269D36A613C42713A3BE8D58E36B78AE75922B01913924CA7149E",
+        "shaDeterministic": true
+      }
+    },
+    "m5_1080p_vfg_high_3x": {
+      "rounds": 3,
+      "label": "m5-1080p-high-3x",
+      "config": {
+        "srMode": "off",
+        "srEnabled": false,
+        "srMotion": "flow",
+        "flowBackend": "AMD_FIDELITYFX_OF",
+        "fsrSrProvider": "",
+        "fgMode": "vfg-high",
+        "fgEnabled": true,
+        "fgBackend": "NVIDIA-VFG",
+        "fgMultiplier": 3,
+        "vfgQuality": 2,
+        "vfgFlowResolution": 540,
+        "fsrFgProvider": "",
+        "hudLock": false,
+        "borderGuard": false,
+        "fgAntiFlicker": false,
+        "aaMode": "off",
+        "denoiseEnabled": false,
+        "workWidth": 1920,
+        "workHeight": 1080,
+        "hdrOutput": false,
+        "graphInitMs": 466.7
+      },
+      "source": {
+        "width": 1920,
+        "height": 1080,
+        "hdrPath": false,
+        "bitDepth": 8,
+        "preloadDecode": true,
+        "sha256": "237B23BCAB2B38FFDE08550868068ECE7E11D3BAC73868B34B23EA06204E29E7"
+      },
+      "throughput": {
+        "realFps": {
+          "median": 19.0975,
+          "min": 19.0608,
+          "max": 19.1055
+        },
+        "generatedFps": {
+          "median": 38.1951,
+          "min": 38.1216,
+          "max": 38.211
+        },
+        "submittedFps": {
+          "median": 57.2926,
+          "min": 57.1824,
+          "max": 57.3165
+        }
+      },
+      "gpuMs": {
+        "graphSpanP50": {
+          "median": 51.3008,
+          "min": 51.2763,
+          "max": 51.3723
+        },
+        "fgBatchP50": {
+          "median": 51.052,
+          "min": 51.0149,
+          "max": 51.1239
+        },
+        "fgSubframe1P50": {
+          "median": 46.5873,
+          "min": 46.5463,
+          "max": 46.5938
+        },
+        "fgSubframe2P50": {
+          "median": 4.4512,
+          "min": 4.4493,
+          "max": 4.4538
+        },
+        "srP50": null,
+        "flowP50": null
+      },
+      "latencyMs": {
+        "submitCpuP50": {
+          "median": 1.2568,
+          "min": 1.0088,
+          "max": 1.3102
+        },
+        "submitCpuP95": {
+          "median": 1.5746,
+          "min": 1.5383,
+          "max": 1.6277
+        },
+        "turnaroundP50": {
+          "median": 52.112,
+          "min": 52.0704,
+          "max": 52.2127
+        },
+        "turnaroundP95": {
+          "median": 53.0417,
+          "min": 53.041,
+          "max": 53.5226
+        },
+        "fits30To90PairBudget33_3ms": false
+      },
+      "vramMiB": {
+        "postInit": {
+          "median": 567.59,
+          "min": 567.59,
+          "max": 567.59
+        },
+        "peak": {
+          "median": 569.34,
+          "min": 569.34,
+          "max": 569.34
+        },
+        "deltaPeak": {
+          "median": 566.43,
+          "min": 566.43,
+          "max": 566.43
+        }
+      },
+      "verification": {
+        "allPassed": true,
+        "d3d12DebugErrors": 0,
+        "realFrameSha256": "C86E2464C60ADBEFF4A3EA2AA6B9B026C58267623B39F07C71EE31487DAF85B5",
+        "generatedFrameSha256": "63D204C19D7E314FB1BEA677E566108A07E11F21EDFDA8D3D5C96BA07A1E7616",
+        "shaDeterministic": true
+      }
+    }
+  },
+  "d3d12DebugChecks": {
+    "dbg_4k_combo_sdr_default": {
+      "passed": true,
+      "d3d12DebugErrors": 0,
+      "deviceRemovedReason": "0x00000000",
+      "realFrameSha256": "631E509114B7C7FF15830DBD7A911CCE6B6A4AF3546CA72BD28B0F2E8F9D8EA6",
+      "generatedFrameSha256": "A2C81FB8F434A714E14EF04553C5B0208DDE846348B4F19C77730AC088E7C102"
+    },
+    "dbg_4k_combo_hdr10_async1": {
+      "passed": true,
+      "d3d12DebugErrors": 0,
+      "deviceRemovedReason": "0x00000000",
+      "realFrameSha256": "2DEF3BC33C3A19A1EFE4060C2070F2531F7AFB28B4E568AABEA186EBA23150F7",
+      "generatedFrameSha256": "2E7BE7649F6533DC2A0B56448931E20132A86FAD70F4627069020F9F67A4EDAE"
+    },
+    "dbg_1080p_vfg_high_3x": {
+      "passed": true,
+      "d3d12DebugErrors": 0,
+      "deviceRemovedReason": "0x00000000",
+      "realFrameSha256": "58EA63A52AE5A64F9F574F3B48DB23C3AA6FBCFB6F9A7FD11218B306DBA828F4",
+      "generatedFrameSha256": "E3A53B5EDE70BE7CEED8503ECDE31E49FAC9FF9221AA104DB9071CC919A251D8"
+    }
+  }
+}

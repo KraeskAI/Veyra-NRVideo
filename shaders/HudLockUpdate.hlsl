@@ -47,10 +47,11 @@ void main(uint3 id : SV_DispatchThreadID) {
     if (id.x >= width || id.y >= height) return;
     const bool inRegion = inHudLockCorner(id.xy, width, height) ||
                           (allowDynamicPerimeter != 0u && inDynamicHudPerimeterState(id.xy, width, height));
-    if (reset != 0 || !inRegion) {
+    if (reset != 0) {
         stateTex[id.xy] = float4(0, 0, 0, 0);
         return;
     }
+    if (!inRegion) return;
     const int2 p = int2(id.xy);
     const int scale = (height >= 1800u) ? 2 : 1;
 
@@ -151,12 +152,15 @@ void main(uint3 id : SV_DispatchThreadID) {
         const int inY = (p.y * 2 < int(height)) ? 1 : -1;
         const int wx = max(32 * scale, int(width) / 5);
         const int wy = max(24 * scale, int(height) / 5);
+        // Interleave world probes first so moving scenes hit the 3/4/1 quorum early and skip
+        // redundant global reads, with zero mathematical difference for coherentNbrMove or moveHits.
         const int2 offs[12] = {
-            int2(r1, r1), int2(-r1, r1), int2(r1, -r1), int2(-r1, -r1),
-            int2(inX * r2, 0), int2(0, inY * r2),
-            int2(inX * wx, 0), int2(0, inY * wy),
-            int2(inX * wx, inY * wy), int2(inX * (wx * 3 / 2), inY * wy),
-            int2(inX * wx, inY * (wy * 3 / 2)), int2(inX * (wx * 2), inY * (wy * 2))
+            int2(inX * wx, 0), int2(r1, r1),
+            int2(0, inY * wy), int2(-r1, r1),
+            int2(inX * wx, inY * wy), int2(r1, -r1),
+            int2(inX * (wx * 3 / 2), inY * wy), int2(-r1, -r1),
+            int2(inX * wx, inY * (wy * 3 / 2)), int2(inX * r2, 0),
+            int2(inX * (wx * 2), inY * (wy * 2)), int2(0, inY * r2)
         };
         // HDR10 PQ compresses midtone scenery (gravel/concrete/foliage) into a narrower code range
         // than sRGB, so use a slightly lower probe threshold in PQ while staying well above static noise.
@@ -170,7 +174,10 @@ void main(uint3 id : SV_DispatchThreadID) {
             const float3 nd = abs(perceptual(currentTex[q].rgb) - perceptual(previousTex[q].rgb));
             if (max(nd.r, max(nd.g, nd.b)) >= probeThr) {
                 ++moveHits;
-                if (i >= 6) ++worldHits;
+                if ((i & 1) == 0) ++worldHits;
+                if (validProbes >= 4u && moveHits >= 3u && worldHits >= 1u) {
+                    break;
+                }
             }
         }
         coherentNbrMove = (validProbes >= 4u) && (moveHits >= 3u) && (worldHits >= 1u);

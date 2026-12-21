@@ -82,8 +82,11 @@ public:
     // and t-dependent flow_head on the same D3D12 command queue. Zero CPU waits.
     // Optional checkpoint runs between stage groups so the owner thread can fire
     // due display-locked presents without waiting for all synchronous ORT submits.
+    // Optional targetList allows single-queue callers to record DML+HLSL dispatches
+    // directly into the same command list used for copyOutput / post-FG passes.
     bool generate(unsigned parity, unsigned subframe, unsigned multiplier, bool reset,
-                  const std::function<void()>& checkpoint = {});
+                  const std::function<void()>& checkpoint = {},
+                  ID3D12GraphicsCommandList* targetList = nullptr);
 
     // Records VfgAmdFinalMergeCS writing directly into `outputTexture`
     // (must be in UNORDERED_ACCESS) and leaves shotChangeResults() in

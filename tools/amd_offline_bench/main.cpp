@@ -672,6 +672,7 @@ int runBench(int argc, wchar_t** argv) {
     std::wstring jsonOutPath;
     std::wstring logFilePath;
     std::wstring dumpRealPath;
+    std::wstring dumpGenPath;
     std::string runLabel = "rx6700xt-m0";
     uint32_t requiredVendor = 0x1002u;
     uint64_t requiredLuid = 0;
@@ -725,6 +726,7 @@ int runBench(int argc, wchar_t** argv) {
         else if (arg == L"--json-out") jsonOutPath = nextW();
         else if (arg == L"--log-file") logFilePath = nextW();
         else if (arg == L"--dump-real") dumpRealPath = nextW();
+        else if (arg == L"--dump-gen") dumpGenPath = nextW();
         else if (arg == L"--label") runLabel = nextU();
         else if (arg == L"--vendor") requiredVendor = static_cast<uint32_t>(std::wcstoul(nextW().c_str(), nullptr, 0));
         else if (arg == L"--any-vendor") requiredVendor = 0;
@@ -1411,6 +1413,11 @@ int runBench(int argc, wchar_t** argv) {
                 work.hasGeneratedSample = true;
                 work.generatedFrameSha256 = genRb.sha256;
                 work.genVsRealMadNorm = computeNormalizedMad(genRb, realRb);
+                if (!dumpGenPath.empty()) {
+                    std::ofstream rawOut{std::filesystem::path(dumpGenPath), std::ios::binary | std::ios::trunc};
+                    rawOut.write(reinterpret_cast<const char*>(genRb.rawBytes.data()),
+                                 static_cast<std::streamsize>(genRb.rawBytes.size()));
+                }
             }
         }
     }

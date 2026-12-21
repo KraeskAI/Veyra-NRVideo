@@ -102,11 +102,13 @@ void main(uint3 group : SV_GroupID, uint3 lane : SV_GroupThreadID, uint3 id : SV
     const uint2 size = uint2(width,height);
     const uint2 base = group.xy * 16u;
     const uint corner = uint((base.x + 8u) * 2u >= width) + 2u * uint((base.y + 8u) * 2u >= height);
-    const uint life = corners[uint2(corner,0)];
     // Select the nearest point to the outer corner of this tile. Every lane
-    // must agree about running the shared-memory pass, including padded lanes.
+    // must agree about skipping non-corner tiles or running the shared-memory pass.
     const uint2 outer = min(size - 1u, base + uint2((corner & 1u) ? 15u : 0u,(corner & 2u) ? 15u : 0u));
-    const bool moving = life != 0u && (flags & 2u) == 0u && inHudLockCorner(outer,width,height);
+    const bool cornerActive = (flags & 2u) == 0u && inHudLockCorner(outer,width,height);
+    if (dynamicCell == 0u && !cornerActive) return;
+    const uint life = cornerActive ? corners[uint2(corner,0)] : 0u;
+    const bool moving = life != 0u && cornerActive;
     if (moving) {
         uint tid = lane.y * 16u + lane.x;
         if (tid < 32u) strokes[tid] = 0u;

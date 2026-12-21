@@ -1369,8 +1369,7 @@ bool EnhanceGraph::createResources()
     // G12: Only allocate comparison/HUD source references eagerly when exclusion/HUD/subtitle
     // features require them up front. Otherwise allocate lazily on first comparison toggle
     // (saves 132-264 MiB VRAM at 4K on normal playback).
-    const bool eagerRefs=desc_.writesProtectedOutput()||desc_.subtitleHold||desc_.hudLock||desc_.dynamicHud||
-        desc_.hudProtect!=engine::HudProtectMode::Off||exclusionUi_[0]!=nullptr;
+    const bool eagerRefs=desc_.writesProtectedOutput()||desc_.subtitleHold||exclusionUi_[0]!=nullptr;
     if(eagerRefs&&!ensureComparisonReferences())return false;
     // The residual composite runs once, after the last NR layer, at the working
     // extent (or the source extent in the NR-first preview order). Use a 1x1
@@ -6567,14 +6566,12 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
             // DirectML + HLSL VFG on this same D3D12 queue:
             // backbone runs once on sub==1 and is reused for sub==2..fgCalls; zero CPU wait.
             if(!amdVfgBackend_->hasPair()||resetFg)break;
-            if(!amdVfgBackend_->generate(parity,sub,outputMultiplier,false,(!reset&&previewCheckpoint)?previewCheckpoint:std::function<void()>{})){failedBackend_=engine::FailedBackend::Fg;return false;}
+            auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
+            if(!amdVfgBackend_->generate(parity,sub,outputMultiplier,false,(!reset&&previewCheckpoint)?previewCheckpoint:std::function<void()>{},flist)){failedBackend_=engine::FailedBackend::Fg;return false;}
             if(pendingBorderGuardNvof&&amdVfgBorderFlowAfterRun){
                 // After DML VFG Run, ahead of the first consumer's composeBorderGuard (no pre-Run stall).
                 const HRESULT hr=ring_->queue()->Wait(nvofOutFence_.Get(),pendingBorderGuardNvofValue);
                 if(FAILED(hr)){veyra::log::error("graph",std::format("deferred NVOF output queue wait value={} hr=0x{:X}",pendingBorderGuardNvofValue,unsigned(hr)));return false;}
-            }
-            auto* flist=ring_->acquireNext(slot,st);if(!flist)return false;
-            if(pendingBorderGuardNvof&&amdVfgBorderFlowAfterRun){
                 finishBorderGuardNvof(flist);pendingBorderGuardNvof=false;
                 if(++metrics_.borderFlowAfterRunFrames==1)
                     veyra::log::info("border-flow","border-guard flow finish after the DML VFG Run (VEYRA_TEST_BORDER_NVOF_IN_RUN=1 restores the pre-Run wait)");

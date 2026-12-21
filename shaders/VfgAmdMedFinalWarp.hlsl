@@ -118,15 +118,39 @@ float offFrameKeep(float oob, float3 c, float3 ref)
     return exp(-g * min((oob - 0.5f) * 0.75f, 16.0f));
 }
 
+groupshared float s2Tile[12][64]; // Up to 8x8 coarse stage2 texels * 12 channels (3072 B)
+groupshared float s1Tile[12][36]; // Up to 6x6 coarse stage1 texels * 12 channels (1728 B)
+
+float sampleTile64(const bool isS2, uint ch, uint wTile, uint x0, uint x1, uint y0, uint y1, float wx, float wy)
+{
+    uint r0 = y0 * wTile + x0;
+    uint r1 = y1 * wTile + x0;
+    uint dx = x1 - x0;
+    float v00, v10, v01, v11;
+    if (isS2) {
+        v00 = s2Tile[ch][r0];
+        v10 = s2Tile[ch][r0 + dx];
+        v01 = s2Tile[ch][r1];
+        v11 = s2Tile[ch][r1 + dx];
+    } else {
+        v00 = s1Tile[ch][r0];
+        v10 = s1Tile[ch][r0 + dx];
+        v01 = s1Tile[ch][r1];
+        v11 = s1Tile[ch][r1 + dx];
+    }
+    return lerp(lerp(v00, v10, wx), lerp(v01, v11, wx), wy);
+}
+
 [numthreads(16, 16, 1)]
-void main(uint3 dtid : SV_DispatchThreadID)
+void main(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : SV_DispatchThreadID)
 {
     uint ox = dtid.x;
     uint oy = dtid.y;
-    if (ox >= srcW || oy >= srcH) return;
 
     if (resetFlag != 0u || cutFlags.Load(parity * 8u) != 0u) {
-        outTex[uint2(ox, oy)] = float4(currTex.Load(int3(ox, oy, 0)).rgb, 1.0f);
+        if (ox < srcW && oy < srcH) {
+            outTex[uint2(ox, oy)] = float4(currTex.Load(int3(ox, oy, 0)).rgb, 1.0f);
+        }
         return;
     }
 
@@ -147,10 +171,62 @@ void main(uint3 dtid : SV_DispatchThreadID)
 
     float invSrcW = 1.0f / float(srcW);
     float invSrcH = 1.0f / float(srcH);
+    float r2X = float(s2WUnpad) * invSrcW;
+    float r2Y = float(s2HUnpad) * invSrcH;
+    float r1X = float(s1WUnpad) * invSrcW;
+    float r1Y = float(s1HUnpad) * invSrcH;
+
+    // Uniform coarse tile footprint across the 16x16 group
+    uint oxMin = gid.x * 16u;
+    uint oyMin = gid.y * 16u;
+    uint oxMax = min(oxMin + 15u, srcW - 1u);
+    uint oyMax = min(oyMin + 15u, srcH - 1u);
+
+    uint x2Base = uint(floor(clamp((float(oxMin) + 0.5f) * r2X - 0.5f + xOffS2, 0.0f, float(s2WPad - 1u))));
+    uint y2Base = uint(floor(clamp((float(oyMin) + 0.5f) * r2Y - 0.5f + yOffS2, 0.0f, float(s2HPad - 1u))));
+    uint x2End  = min(uint(floor(clamp((float(oxMax) + 0.5f) * r2X - 0.5f + xOffS2, 0.0f, float(s2WPad - 1u)))) + 1u, s2WPad - 1u);
+    uint y2End  = min(uint(floor(clamp((float(oyMax) + 0.5f) * r2Y - 0.5f + yOffS2, 0.0f, float(s2HPad - 1u)))) + 1u, s2HPad - 1u);
+    uint w2Tile = x2End - x2Base + 1u;
+    uint h2Tile = y2End - y2Base + 1u;
+
+    uint x1Base = uint(floor(clamp((float(oxMin) + 0.5f) * r1X - 0.5f + xOffS1, 0.0f, float(s1WPad - 1u))));
+    uint y1Base = uint(floor(clamp((float(oyMin) + 0.5f) * r1Y - 0.5f + yOffS1, 0.0f, float(s1HPad - 1u))));
+    uint x1End  = min(uint(floor(clamp((float(oxMax) + 0.5f) * r1X - 0.5f + xOffS1, 0.0f, float(s1WPad - 1u)))) + 1u, s1WPad - 1u);
+    uint y1End  = min(uint(floor(clamp((float(oyMax) + 0.5f) * r1Y - 0.5f + yOffS1, 0.0f, float(s1HPad - 1u)))) + 1u, s1HPad - 1u);
+    uint w1Tile = x1End - x1Base + 1u;
+    uint h1Tile = y1End - y1Base + 1u;
+
+    bool useLds = (w2Tile <= 8u && h2Tile <= 8u && w1Tile <= 6u && h1Tile <= 6u);
+    if (useLds) {
+        uint tid = gtid.y * 16u + gtid.x;
+        uint n2Pix = w2Tile * h2Tile;
+        uint n2Total = 12u * n2Pix;
+        uint n1Pix = w1Tile * h1Tile;
+        uint nTotal = n2Total + 12u * n1Pix;
+        [loop] for (uint k = tid; k < nTotal; k += 256u) {
+            if (k < n2Total) {
+                uint ch = k / n2Pix;
+                uint rem = k - ch * n2Pix;
+                uint ly = rem / w2Tile;
+                uint lx = rem - ly * w2Tile;
+                s2Tile[ch][rem] = loadF16(stage2Out, (ch * s2HPad + (y2Base + ly)) * s2WPad + (x2Base + lx));
+            } else {
+                uint kk = k - n2Total;
+                uint ch = kk / n1Pix;
+                uint rem = kk - ch * n1Pix;
+                uint ly = rem / w1Tile;
+                uint lx = rem - ly * w1Tile;
+                s1Tile[ch][rem] = loadF16(stage1Out, (ch * s1HPad + (y1Base + ly)) * s1WPad + (x1Base + lx));
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if (ox >= srcW || oy >= srcH) return;
 
     // Stage 2 (1/2-res) bilinear coordinates
-    float x2 = clamp((float(ox) + 0.5f) * (float(s2WUnpad) * invSrcW) - 0.5f + xOffS2, 0.0f, float(s2WPad - 1u));
-    float y2 = clamp((float(oy) + 0.5f) * (float(s2HUnpad) * invSrcH) - 0.5f + yOffS2, 0.0f, float(s2HPad - 1u));
+    float x2 = clamp((float(ox) + 0.5f) * r2X - 0.5f + xOffS2, 0.0f, float(s2WPad - 1u));
+    float y2 = clamp((float(oy) + 0.5f) * r2Y - 0.5f + yOffS2, 0.0f, float(s2HPad - 1u));
     uint x20 = uint(floor(x2));
     uint y20 = uint(floor(y2));
     uint x21 = min(x20 + 1u, s2WPad - 1u);
@@ -159,8 +235,8 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float wy2 = y2 - float(y20);
 
     // Stage 1 (1/4-res) bilinear coordinates
-    float x1 = clamp((float(ox) + 0.5f) * (float(s1WUnpad) * invSrcW) - 0.5f + xOffS1, 0.0f, float(s1WPad - 1u));
-    float y1 = clamp((float(oy) + 0.5f) * (float(s1HUnpad) * invSrcH) - 0.5f + yOffS1, 0.0f, float(s1HPad - 1u));
+    float x1 = clamp((float(ox) + 0.5f) * r1X - 0.5f + xOffS1, 0.0f, float(s1WPad - 1u));
+    float y1 = clamp((float(oy) + 0.5f) * r1Y - 0.5f + yOffS1, 0.0f, float(s1HPad - 1u));
     uint x10 = uint(floor(x1));
     uint y10 = uint(floor(y1));
     uint x11 = min(x10 + 1u, s1WPad - 1u);
@@ -173,34 +249,37 @@ void main(uint3 dtid : SV_DispatchThreadID)
     float scale1X = float(srcW) / float(s1WUnpad);
     float scale1Y = float(srcH) / float(s1HUnpad);
 
-    float dx0A = samplePlane(stage2Out, 0u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2X
-               + samplePlane(stage1Out, 0u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1X;
-    float dy0A = samplePlane(stage2Out, 1u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2Y
-               + samplePlane(stage1Out, 1u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1Y;
+    float c2[12];
+    float c1[12];
+    if (useLds) {
+        uint lx20 = x20 - x2Base, lx21 = x21 - x2Base;
+        uint ly20 = y20 - y2Base, ly21 = y21 - y2Base;
+        uint lx10 = x10 - x1Base, lx11 = x11 - x1Base;
+        uint ly10 = y10 - y1Base, ly11 = y11 - y1Base;
+        [unroll] for (uint ch = 0u; ch < 12u; ++ch) {
+            c2[ch] = sampleTile64(true, ch, w2Tile, lx20, lx21, ly20, ly21, wx2, wy2);
+            c1[ch] = sampleTile64(false, ch, w1Tile, lx10, lx11, ly10, ly11, wx1, wy1);
+        }
+    } else {
+        [unroll] for (uint ch = 0u; ch < 12u; ++ch) {
+            c2[ch] = samplePlane(stage2Out, ch, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2);
+            c1[ch] = samplePlane(stage1Out, ch, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1);
+        }
+    }
 
-    float dx1A = samplePlane(stage2Out, 2u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2X
-               + samplePlane(stage1Out, 2u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1X;
-    float dy1A = samplePlane(stage2Out, 3u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2Y
-               + samplePlane(stage1Out, 3u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1Y;
+    float dx0A = c2[0] * scale2X + c1[0] * scale1X;
+    float dy0A = c2[1] * scale2Y + c1[1] * scale1Y;
+    float dx1A = c2[2] * scale2X + c1[2] * scale1X;
+    float dy1A = c2[3] * scale2Y + c1[3] * scale1Y;
+    float dx0B = c2[4] * scale2X + c1[4] * scale1X;
+    float dy0B = c2[5] * scale2Y + c1[5] * scale1Y;
+    float dx1B = c2[6] * scale2X + c1[6] * scale1X;
+    float dy1B = c2[7] * scale2Y + c1[7] * scale1Y;
 
-    float dx0B = samplePlane(stage2Out, 4u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2X
-               + samplePlane(stage1Out, 4u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1X;
-    float dy0B = samplePlane(stage2Out, 5u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2Y
-               + samplePlane(stage1Out, 5u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1Y;
-
-    float dx1B = samplePlane(stage2Out, 6u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2X
-               + samplePlane(stage1Out, 6u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1X;
-    float dy1B = samplePlane(stage2Out, 7u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2) * scale2Y
-               + samplePlane(stage1Out, 7u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1) * scale1Y;
-
-    float l0A = samplePlane(stage2Out, 8u,  s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2)
-              + samplePlane(stage1Out, 8u,  s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1);
-    float l1A = samplePlane(stage2Out, 9u,  s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2)
-              + samplePlane(stage1Out, 9u,  s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1);
-    float l0B = samplePlane(stage2Out, 10u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2)
-              + samplePlane(stage1Out, 10u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1);
-    float l1B = samplePlane(stage2Out, 11u, s2WPad, s2HPad, x20, x21, y20, y21, wx2, wy2)
-              + samplePlane(stage1Out, 11u, s1WPad, s1HPad, x10, x11, y10, y11, wx1, wy1);
+    float l0A = c2[8]  + c1[8];
+    float l1A = c2[9]  + c1[9];
+    float l0B = c2[10] + c1[10];
+    float l1B = c2[11] + c1[11];
 
     float fOx = float(ox);
     float fOy = float(oy);
