@@ -579,6 +579,19 @@ struct VfgAmdDmlBackend::Impl {
     bool havePair = false;
     bool backboneValid = false;
     unsigned lastPairParity = 2u;
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+    // M13 research only: VEYRA_VFG_MOTION_RESEARCH=<mode> selects the motion research merge pass.
+    // Unset leaves the product final warp in place. The buffer holds per-block candidates and history.
+    int motionMode = -1;
+    ComPtr<ID3D12Resource> motionBuf;
+    uint64_t motionBytes = 0;
+    uint32_t motionGridW = 0, motionGridH = 0;
+    uint64_t captureSerial = 0, motionHistorySerial = 0;
+    unsigned motionHistoryParity = 2u;
+    bool motionHistoryValid = false;
+    unsigned motionSubframe = 0u;
+    float motionPhase = 0.0f;
+#endif
     bool timestepUploaded = false;
     uint16_t lastTimestepHalf = 0u;
 
@@ -777,6 +790,9 @@ struct VfgAmdDmlBackend::Impl {
         highDwPso.Reset(); highDwRootSig.Reset();
         midWarpPso.Reset(); midWarpRootSig.Reset();
         mergePso.Reset(); mergeRootSig.Reset();
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+        motionBuf.Reset();
+#endif
         cutPso.Reset(); cutRootSig.Reset();
         for (auto& tex : inputs) tex.Reset();
         for (auto& source : captureSources) source.Reset();
@@ -966,6 +982,33 @@ struct VfgAmdDmlBackend::Impl {
         pd.pRootSignature = outSig.Get();
         pd.CS = {cs.data(), cs.size()};
         return checkHr(device->CreateComputePipelineState(&pd, IID_PPV_ARGS(&outPso)), dxilName);
+    }
+
+    bool createMediumMergePipeline() {
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+        wchar_t text[8]{};
+        const DWORD n = GetEnvironmentVariableW(L"VEYRA_VFG_MOTION_RESEARCH", text, 8);
+        motionMode = (n > 0u && n < 8u) ? _wtoi(text) : -1;
+        if (motionMode >= 0) {
+            motionGridW = (width + 15u) / 16u;
+            motionGridH = (height + 15u) / 16u;
+            motionBytes = uint64_t(motionGridW) * motionGridH * 9u * 16u;
+            D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+            D3D12_RESOURCE_DESC rd{};
+            rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+            rd.Width = motionBytes; rd.Height = 1; rd.DepthOrArraySize = 1; rd.MipLevels = 1;
+            rd.SampleDesc.Count = 1; rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+            rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            captureSerial = motionHistorySerial = 0;
+            motionHistoryParity = 2u;
+            log::warn("amd-vfg", std::format("MOTION RESEARCH merge pass active, mode={} grid={}x{}",
+                motionMode, motionGridW, motionGridH));
+            return checkHr(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
+                       D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&motionBuf)), "Create motion research buffer") &&
+                   createPipelineFromDxil("VfgAmdMedMotionResearch.dxil", 16u, 5u, 2u, true, mergeRootSig, mergePso);
+        }
+#endif
+        return createPipelineFromDxil("VfgAmdMedFinalWarp.dxil", 10u, 5u, 1u, true, mergeRootSig, mergePso);
     }
 
     bool uploadStaticBuffer(const void* data, uint64_t byteSize, StaticGpuBuf& out) {
@@ -1989,6 +2032,9 @@ struct VfgAmdDmlBackend::Impl {
         stageRawBufSrv(cutResults.Get(), kShotChangeBytes, slot, 4);
         if (quality == 2u) stageTexSrv(hudLayout, slot, 5, DXGI_FORMAT_R32_UINT);
         makeUav(device.Get(), outputTexture, format, slotCpu(slot, quality == 2u ? 6 : 5));
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+        if (quality == 1u && motionMode >= 0) createRawBufUav(motionBuf.Get(), motionBytes, slot, 6);
+#endif
         mergeSlots.emplace(key, MergeSlot{slot, ComPtr<ID3D12Resource>(outputTexture), ComPtr<ID3D12Resource>(hudLayout)});
         return slot;
     }
@@ -2271,7 +2317,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
                 !p.createPipelineFromDxil(medAttnShader, 6u, 2u, 1u, false, p.attnRootSig, p.attnPso) ||
                 !p.createPipelineFromDxil("VfgAmdMedExactGelu.dxil", 1u, 0u, 1u, false, p.medGeluRootSig, p.medGeluPso) ||
                 !p.createPipelineFromDxil("VfgAmdMedMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
-                !p.createPipelineFromDxil("VfgAmdMedFinalWarp.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+                !p.createMediumMergePipeline() ||
                 !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
                 return fail();
             }
@@ -2562,7 +2608,7 @@ bool VfgAmdDmlBackend::initializeImpl(gfx::D3D12DeviceContext& context, ID3D12Co
                 !p.createPipelineFromDxil("VfgAmdMedWindowAttn.dxil", 6u, 2u, 1u, false, p.attnRootSig, p.attnPso) ||
                 (medHlslGelu && !p.createPipelineFromDxil("VfgAmdMedExactGelu.dxil", 1u, 0u, 1u, false, p.medGeluRootSig, p.medGeluPso)) ||
                 !p.createPipelineFromDxil("VfgAmdMedMidWarp.dxil", 2u, 2u, 1u, false, p.midWarpRootSig, p.midWarpPso) ||
-                !p.createPipelineFromDxil("VfgAmdMedFinalWarp.dxil", 10u, 5u, 1u, true, p.mergeRootSig, p.mergePso) ||
+                !p.createMediumMergePipeline() ||
                 !p.createPipelineFromDxil("VfgAmdShotChange.dxil", kShotChangeConstants, 2u, 1u, false, p.cutRootSig, p.cutPso)) {
                 return fail();
             }
@@ -2948,6 +2994,10 @@ bool VfgAmdDmlBackend::capture(ID3D12GraphicsCommandList* list,
     }
 
     const bool canCompare = (mode == CaptureMode::ComparePair) && p.haveFrame;
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+    ++p.captureSerial;
+    if (!canCompare) p.motionHistoryParity = 2u;
+#endif
     // Ensure previous texture is also in NON_PIXEL_SHADER_RESOURCE if comparing
     const unsigned prevIdx = 1u - parity;
     if (canCompare && p.inputStates[prevIdx] != D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE) {
@@ -3021,6 +3071,10 @@ bool VfgAmdDmlBackend::generate(unsigned parity, unsigned subframe, unsigned mul
     }
 
     const float timestep = float(subframe) / float(multiplier);
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+    p.motionSubframe = subframe;
+    p.motionPhase = timestep;
+#endif
 
     if (p.useNativeDml) {
         if (checkpoint) checkpoint();
@@ -3386,6 +3440,34 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     };
     list->SetComputeRoot32BitConstants(0, p.quality == 2u ? 11u : 10u, consts, 0);
     list->SetComputeRootDescriptorTable(1, p.slotGpu(mergeSlot));
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+    if (p.quality == 1u && p.motionMode >= 0) {
+        // History counts only if the pair directly before this one recorded it, with the other parity.
+        if (p.motionSubframe == 1u) {
+            p.motionHistoryValid = !reset && p.motionHistoryParity == 1u - parity &&
+                                   p.motionHistorySerial + 1u == p.captureSerial;
+        }
+        const bool record = p.motionSubframe == 1u && !reset;
+        uint32_t extra[6] = {uint32_t(p.motionMode), 0u, 0u,
+                             (p.motionHistoryValid ? 1u : 0u) | (record ? 2u : 0u),
+                             p.motionGridW, p.motionGridH};
+        std::memcpy(&extra[1], &p.motionPhase, sizeof(float));
+        const bool estimate = (p.motionMode & 3) != 0 || ((p.motionMode >> 4) & 15) != 0;
+        for (uint32_t pass = estimate ? 0u : 5u; pass <= 5u; ++pass) {
+            extra[2] = pass;
+            list->SetComputeRoot32BitConstants(0, 6, extra, 10);
+            list->Dispatch((p.width + 15u) / 16u, (p.height + 15u) / 16u, 1u);
+            D3D12_RESOURCE_BARRIER uav{};
+            uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            uav.UAV.pResource = p.motionBuf.Get();
+            list->ResourceBarrier(1, &uav);
+        }
+        if (record) {
+            p.motionHistorySerial = p.captureSerial;
+            p.motionHistoryParity = parity;
+        }
+    } else
+#endif
     list->Dispatch((p.width + 15u) / 16u, (p.height + 15u) / 16u, 1u);
 
     // Restore flow/mask (or stage2/stage1) to UAV, emit UAV barrier on outputTexture, and put cutResults in PREDICATION
@@ -3412,6 +3494,10 @@ void VfgAmdDmlBackend::reset() {
     impl_->haveFrame = false;
     impl_->havePair = false;
     impl_->backboneValid = false;
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+    impl_->motionHistoryParity = 2u;
+    impl_->motionHistoryValid = false;
+#endif
     impl_->highImgValid = {false, false};
     impl_->highStemValid = {false, false};
     impl_->asyncPending = false;

@@ -23,6 +23,14 @@ cbuffer Params : register(b0)
     uint padT;
     uint parity;
     uint resetFlag;
+#ifdef VEYRA_VFG_MOTION_RESEARCH
+    uint mrMode;     // bits 0-1 arm (1 search, 2 prior), bit 3 wrong-prior control, bits 4-7 dump view
+    float mrPhase;   // output time between the two endpoints
+    uint mrPass;     // 0 search, 1..4 regularise, 5 merge
+    uint mrHistory;  // bit 0 previous pair's motion is valid, bit 1 record this pair's motion
+    uint mrGridW;
+    uint mrGridH;
+#endif
 };
 
 Texture2D<float4> prevTex     : register(t0);
