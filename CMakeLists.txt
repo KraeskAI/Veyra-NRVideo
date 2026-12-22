@@ -2450,6 +2450,15 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_features(veyra_hdr_color_tests PRIVATE cxx_std_20)
   target_compile_definitions(veyra_hdr_color_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_link_libraries(veyra_hdr_color_tests PRIVATE veyra_engine)
+
+  # Opt-in Remote Play recorder: pure C++, so its tests run without Chiaki or a console.
+  add_executable(veyra_stream_capture_tests tests/remoteplay/StreamCaptureTests.cpp
+    src/remoteplay/StreamCapture.cpp src/remoteplay/AnnexB.cpp src/remoteplay/Validation.cpp)
+  target_compile_features(veyra_stream_capture_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_stream_capture_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_stream_capture_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_include_directories(veyra_stream_capture_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME veyra_stream_capture_tests COMMAND veyra_stream_capture_tests)
   if(VEYRA_ENABLE_REMOTEPLAY)
     add_executable(veyra_ps5_hw_image_tests tests/integration/Ps5HardwareImageTests.cpp)
     add_executable(veyra_ps5_quality_tests tests/integration/Ps5SourceQualityTests.cpp)

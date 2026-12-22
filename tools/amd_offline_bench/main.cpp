@@ -432,6 +432,67 @@ double computeNormalizedMad(const ReadbackStats& a, const ReadbackStats& b) {
     return static_cast<double>(diffSum) / (static_cast<double>(pixels) * 3.0 * 255.0);
 }
 
+// Opt-in frame sequence dump (--dump-seq) for offline visual review. Every output frame of the measured
+// window, real and generated, in presentation order: tightly packed texels appended to frames.raw and one
+// JSON line per frame in frames.jsonl. The readbacks stall the queue between frames, so a run that dumps
+// reports no usable throughput. A frame the graph did not produce is listed without data, never invented.
+struct SequenceDump {
+    std::ofstream raw;
+    std::ofstream index;
+    uint64_t maxBytes = 0;
+    uint64_t bytes = 0;
+    uint64_t frames = 0;
+    bool failed = false;
+
+    bool open(const fs::path& dir, uint64_t cap) {
+        std::error_code ec;
+        fs::create_directories(dir, ec);
+        raw.open(dir / L"frames.raw", std::ios::binary | std::ios::trunc);
+        index.open(dir / L"frames.jsonl", std::ios::binary | std::ios::trunc);
+        maxBytes = cap;
+        return raw.good() && index.good();
+    }
+
+    bool add(gfx::D3D12DeviceContext& ctx, gfx::CommandSlotRing& ring, pipeline::EnhanceGraph& graph,
+             const pipeline::BatchFrame& frame, uint32_t sourceIndex) {
+        const bool generated = frame.kind == pipeline::FrameKind::Generated;
+        const char* kind = generated ? "generated" : frame.kind == pipeline::FrameKind::Real ? "real" : "hold";
+        const bool usable = frame.lease && frame.lease->texture &&
+            (!generated || frame.validity == pipeline::GenerationValidity::Valid);
+        ReadbackStats rb{};
+        if (usable) {
+            uint32_t removed = 0;
+            if (frame.lease->readyFenceObject &&
+                !waitForFencePrecise(ctx, frame.lease->readyFenceObject.Get(), frame.lease->readyFence, nullptr, 30000, removed)) {
+                std::fprintf(stderr, "[bench] frame dump stopped: output never became ready\n");
+                failed = true;
+                return false;
+            }
+            auto* tex = frame.lease->texture.Get();
+            rb = readbackOutputTexturePostRun(ctx, ring, tex, graph.diagnosticResourceState(tex));
+            if (!rb.ok || bytes + rb.rawBytes.size() > maxBytes) {
+                std::fprintf(stderr, "[bench] frame dump stopped: %s\n", rb.ok ? "byte limit reached" : "readback failed");
+                failed = true;
+                return false;
+            }
+            raw.write(reinterpret_cast<const char*>(rb.rawBytes.data()), static_cast<std::streamsize>(rb.rawBytes.size()));
+        }
+        index << "{\"index\":" << frames << ",\"sourceIndex\":" << sourceIndex << ",\"kind\":\"" << kind
+              << "\",\"subframe\":" << frame.subframe << ",\"pts100ns\":" << frame.pts100ns
+              << ",\"data\":" << (usable ? "true" : "false");
+        if (usable) {
+            index << ",\"offset\":" << bytes << ",\"bytes\":" << rb.rawBytes.size()
+                  << ",\"width\":" << rb.width << ",\"height\":" << rb.height
+                  << ",\"format\":\"" << dxgiFormatName(rb.format) << "\",\"sha256\":\"" << rb.sha256 << "\"";
+            bytes += rb.rawBytes.size();
+        }
+        index << "}\n";
+        ++frames;
+        failed = !raw.good() || !index.good();
+        return !failed;
+    }
+};
+
 bool runExternalProcess(const std::wstring& cmdLine) {
     STARTUPINFOW si{};
     si.cb = sizeof(si);
@@ -711,6 +772,9 @@ int runBench(int argc, wchar_t** argv) {
     std::wstring logFilePath;
     std::wstring dumpRealPath;
     std::wstring dumpGenPath;
+    std::wstring dumpSeqDir;
+    uint64_t dumpMaxBytes = 8ull * 1024ull * 1024ull * 1024ull;
+    bool liveGraph = false;
     std::string runLabel = "rx6700xt-m0";
     uint32_t requiredVendor = 0x1002u;
     uint64_t requiredLuid = 0;
@@ -766,6 +830,9 @@ int runBench(int argc, wchar_t** argv) {
         else if (arg == L"--log-file") logFilePath = nextW();
         else if (arg == L"--dump-real") dumpRealPath = nextW();
         else if (arg == L"--dump-gen") dumpGenPath = nextW();
+        else if (arg == L"--dump-seq") dumpSeqDir = nextW();
+        else if (arg == L"--dump-max-bytes") dumpMaxBytes = std::wcstoull(nextW().c_str(), nullptr, 10);
+        else if (arg == L"--live-graph") liveGraph = true;
         else if (arg == L"--label") runLabel = nextU();
         else if (arg == L"--vendor") requiredVendor = static_cast<uint32_t>(std::wcstoul(nextW().c_str(), nullptr, 0));
         else if (arg == L"--any-vendor") requiredVendor = 0;
@@ -925,7 +992,7 @@ int runBench(int argc, wchar_t** argv) {
     }
 
     if (inputPath.empty() || measureFrames == 0) {
-        std::fwprintf(stderr, L"usage: veyra_amd_offline_bench --bench --input <video> [--json-out <file>] [--warmup-frames 12] [--measure-frames 60] [--sr off|fsr31|fsr-auto|fsr4|xess|amf10|nis] [--dump-real <raw>] [--fg off|vfg-med|vfg-high|fsr31|amf-frc] [--fg-mult 2|3]\n");
+        std::fwprintf(stderr, L"usage: veyra_amd_offline_bench --bench --input <video> [--json-out <file>] [--warmup-frames 12] [--measure-frames 60] [--sr off|fsr31|fsr-auto|fsr4|xess|amf10|nis] [--dump-real <raw>] [--dump-seq <dir>] [--dump-max-bytes n] [--live-graph] [--fg off|vfg-med|vfg-high|fsr31|amf-frc] [--fg-mult 2|3]\n");
         return 2;
     }
 
@@ -1055,7 +1122,9 @@ int runBench(int argc, wchar_t** argv) {
     stages.fgMultiplier = fgRequested ? fgMultiplier : 1u;
     stages.width = info.width;
     stages.height = info.height;
-    stages.exportJob = !contentAwareDescale;
+    // Content-aware descale exists only on the live-preview graph. --live-graph puts every run of a
+    // comparison there, so an on/off pair differs in the stage alone.
+    stages.exportJob = !contentAwareDescale && !liveGraph;
     stages.nvidiaAdapter = ctx.adapter().isNvidia;
     stages.amdAdapter = (ctx.adapter().vendorId == 0x1002u);
     stages.amdNr = false;
@@ -1093,6 +1162,15 @@ int runBench(int argc, wchar_t** argv) {
         ring.shutdown();
         ctx.shutdown();
         return 5;
+    }
+
+    SequenceDump sequence;
+    if (!dumpSeqDir.empty() && !sequence.open(fs::path(dumpSeqDir), dumpMaxBytes)) {
+        std::fwprintf(stderr, L"[bench] cannot write frame dump to %ls\n", dumpSeqDir.c_str());
+        source.close();
+        ring.shutdown();
+        ctx.shutdown();
+        return 2;
     }
 
     pipeline::EnhanceGraph graph(ctx, ring);
@@ -1300,7 +1378,14 @@ int runBench(int argc, wchar_t** argv) {
                     ++pairInvalidGen;
                 }
             }
+            if (isTimed && !dumpSeqDir.empty() && !sequence.failed) {
+                (void)sequence.add(ctx, ring, graph, bf, idx - warmupFrames);
+            }
             if (bf.lease) bf.lease->consumerFence = ring.lastSignaledValue();
+        }
+        if (sequence.failed) {
+            ++processErrorCount;
+            break;
         }
 
         uint64_t b = 0, uLocal = 0, uNonLocal = 0;
@@ -1476,6 +1561,7 @@ int runBench(int argc, wchar_t** argv) {
     verifyGenLease.reset();
     verifyRealLease.reset();
 
+    const bool vfgDirectMl = graph.amdVfgActive();
     const std::string fsrSrProv = graph.fsrSrProviderVersion() ? graph.fsrSrProviderVersion() : "";
     const std::string fsrFgProv = graph.fsrProviderVersion() ? graph.fsrProviderVersion() : "";
     const std::string adapterName = wideToUtf8(ctx.adapter().description);
@@ -1554,7 +1640,8 @@ int runBench(int argc, wchar_t** argv) {
     const auto validation = diagnostics::validateBenchRun(
         srRequested, fgRequested, fgRequested ? fgMultiplier : 1u, throughput, gpu, latency, work);
 
-    const bool overallOk = validation.passed && (d3d12DebugErrors == 0);
+    const bool dumpOk = dumpSeqDir.empty() || (!sequence.failed && sequence.frames > 0);
+    const bool overallOk = validation.passed && (d3d12DebugErrors == 0) && dumpOk;
 
     std::ostringstream js;
     js << "{\n"
@@ -1562,6 +1649,10 @@ int runBench(int argc, wchar_t** argv) {
        << "  \"label\": \"" << jsonEscape(runLabel) << "\",\n"
        << "  \"measurementMode\": \"headless_offline_d3d12_no_swapchain\",\n"
        << "  \"physicalDisplayValidated\": false,\n"
+       << "  \"frameDump\": {\"active\": " << (dumpSeqDir.empty() ? "false" : "true")
+       << ", \"frames\": " << sequence.frames << ", \"bytes\": " << sequence.bytes
+       << ", \"complete\": " << (dumpOk ? "true" : "false") << "},\n"
+       << "  \"liveGraph\": " << (stages.exportJob ? "false" : "true") << ",\n"
        << "  \"passed\": " << (overallOk ? "true" : "false") << ",\n"
        << "  \"adapter\": {\n"
        << "    \"name\": \"" << jsonEscape(adapterName) << "\",\n"
@@ -1594,6 +1685,7 @@ int runBench(int argc, wchar_t** argv) {
        << "    \"fgBackend\": \"" << jsonEscape(std::string(engine::frameGenerationBackendName(gd.frameGenerationBackend))) << "\",\n"
        << "    \"fgMultiplier\": " << (gd.enableFg ? gd.fgMultiplier : 1u) << ",\n"
        << "    \"vfgQuality\": " << gd.vfgQuality << ",\n"
+       << "    \"vfgDirectMl\": " << (vfgDirectMl ? "true" : "false") << ",\n"
        << "    \"vfgFlowResolution\": " << (gd.vfgQuality == 2 ? gd.vfgHighFlowResolution : gd.vfgFlowResolution) << ",\n"
        << "    \"fsrFgProvider\": \"" << jsonEscape(fsrFgProv) << "\",\n"
        << "    \"hudLock\": " << (hudLock ? "true" : "false") << ",\n"

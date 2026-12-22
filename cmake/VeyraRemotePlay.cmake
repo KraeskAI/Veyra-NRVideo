@@ -10,6 +10,12 @@ target_include_directories(veyra_remoteplay_core PUBLIC "${VEYRA_ROOT}/include")
 target_compile_features(veyra_remoteplay_core PUBLIC cxx_std_20)
 set_target_properties(veyra_remoteplay_core PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(veyra_remoteplay_core PUBLIC Threads::Threads)
+# Research builds only: records the compressed Remote Play video for offline review. Product builds keep
+# it OFF, so no recorder code exists in them; when ON it still needs VEYRA_STREAM_CAPTURE_DIR at run time.
+option(VEYRA_ENABLE_STREAM_CAPTURE "Compile the opt-in Remote Play video recorder" OFF)
+if(VEYRA_ENABLE_STREAM_CAPTURE)
+    target_sources(veyra_remoteplay_core PRIVATE "${VEYRA_ROOT}/src/remoteplay/StreamCapture.cpp")
+endif()
 # Shared pinned native dependency for the product and probes. No stub fallback.
 enable_language(C)
 set(VEYRA_RP_CHIAKI_SOURCE_DIR "" CACHE PATH "Patched chiaki-ng staging source tree")
@@ -61,7 +67,8 @@ add_library(veyra_remoteplay_chiaki STATIC
     "${VEYRA_ROOT}/src/remoteplay/ProfileStore.cpp"
     "${VEYRA_ROOT}/src/remoteplay/Discovery.cpp")
 target_compile_features(veyra_remoteplay_chiaki PUBLIC cxx_std_20)
-target_compile_definitions(veyra_remoteplay_chiaki PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(veyra_remoteplay_chiaki PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
+    $<$<BOOL:${VEYRA_ENABLE_STREAM_CAPTURE}>:VEYRA_STREAM_CAPTURE>)
 target_link_libraries(veyra_remoteplay_chiaki PUBLIC veyra_remoteplay_core PRIVATE chiaki-lib crypt32 iphlpapi shell32 ole32 winhttp)
 
 # Real sender + Takion encryption over loopback only; never contacts a console.

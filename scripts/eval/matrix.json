@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "VeyraEvalMatrix/1",
+  "output": {"width": 2560, "height": 1440},
+  "baseline": "bypass",
+  "conditions": [
+    {"id": "bypass", "group": "isolation", "label": "Bypass (Daily without FG)", "args": []},
+
+    {"id": "sr-nis", "group": "isolation", "label": "NIS 1440p", "args": ["--sr", "nis", "--sr-target", "1440p"], "compare": "bypass"},
+    {"id": "sr-fsr31", "group": "isolation", "label": "FSR 3.1 1440p", "args": ["--sr", "fsr31", "--sr-target", "1440p"], "compare": "bypass"},
+    {"id": "sr-fsr4", "group": "isolation", "label": "FSR 4.1.2 1440p", "args": ["--sr", "fsr4", "--sr-target", "1440p"], "compare": "bypass", "requireProvider": ["fsrSrProvider", "4.1.2"]},
+
+    {"id": "restore-050", "group": "isolation", "label": "Compression restore 0.5", "args": ["--compression-restore-strength", "0.5"], "compare": "bypass", "offTwin": "bypass"},
+    {"id": "restore-100", "group": "isolation", "label": "Compression restore 1.0", "args": ["--compression-restore-strength", "1.0"], "compare": "bypass", "offTwin": "bypass"},
+
+    {"id": "hdr-030", "group": "isolation", "label": "HDR detail 0.3", "args": ["--hdr-detail-restore-strength", "0.3"], "compare": "bypass", "offTwin": "bypass", "hdrOnly": true},
+    {"id": "hdr-060", "group": "isolation", "label": "HDR detail 0.6", "args": ["--hdr-detail-restore-strength", "0.6"], "compare": "bypass", "offTwin": "bypass", "hdrOnly": true},
+    {"id": "hdr-100", "group": "isolation", "label": "HDR detail 1.0", "args": ["--hdr-detail-restore-strength", "1.0"], "compare": "bypass", "offTwin": "bypass", "hdrOnly": true},
+
+    {"id": "sr-nis-descale", "group": "isolation", "label": "NIS 1440p + descale", "args": ["--sr", "nis", "--sr-target", "1440p", "--content-aware-descale"], "compare": "sr-nis", "offTwin": "sr-nis", "descale": true},
+    {"id": "sr-fsr31-descale", "group": "isolation", "label": "FSR 3.1 1440p + descale", "args": ["--sr", "fsr31", "--sr-target", "1440p", "--content-aware-descale"], "compare": "sr-fsr31", "offTwin": "sr-fsr31", "descale": true},
+
+    {"id": "exp-current", "group": "combo", "label": "Experimental now: NIS + restore .5 + HDR .3", "args": ["--sr", "nis", "--sr-target", "1440p", "--compression-restore-strength", "0.5"], "hdrArgs": ["--hdr-detail-restore-strength", "0.3"], "compare": "bypass"},
+    {"id": "fsr31-combo", "group": "combo", "label": "FSR 3.1 + restore .5 + HDR .3", "args": ["--sr", "fsr31", "--sr-target", "1440p", "--compression-restore-strength", "0.5"], "hdrArgs": ["--hdr-detail-restore-strength", "0.3"], "compare": "exp-current"},
+    {"id": "fsr4-combo", "group": "combo", "label": "FSR 4.1.2 + restore .5 + HDR .3", "args": ["--sr", "fsr4", "--sr-target", "1440p", "--compression-restore-strength", "0.5"], "hdrArgs": ["--hdr-detail-restore-strength", "0.3"], "compare": "exp-current", "requireProvider": ["fsrSrProvider", "4.1.2"]},
+
+    {"id": "fsr4-restore-050", "group": "combo", "label": "FSR 4.1.2 + restore .5", "args": ["--sr", "fsr4", "--sr-target", "1440p", "--compression-restore-strength", "0.5"], "compare": "sr-fsr4", "offTwin": "sr-fsr4", "requireProvider": ["fsrSrProvider", "4.1.2"]},
+
+    {"id": "daily-fg-med", "group": "fg", "label": "Daily: bypass + VFG Medium 3x", "args": ["--fg", "vfg-med", "--fg-mult", "3"], "compare": "bypass", "realFramesMatch": "bypass"},
+    {"id": "daily-fg-high", "group": "fg", "label": "Bypass + VFG High 3x", "args": ["--fg", "vfg-high", "--fg-mult", "3"], "compare": "daily-fg-med", "realFramesMatch": "bypass"},
+    {"id": "exp-fg-med", "group": "fg", "label": "Experimental now + VFG Medium 3x", "args": ["--sr", "nis", "--sr-target", "1440p", "--compression-restore-strength", "0.5", "--fg", "vfg-med", "--fg-mult", "3"], "hdrArgs": ["--hdr-detail-restore-strength", "0.3"], "compare": "daily-fg-med", "realFramesMatch": "exp-current"},
+    {"id": "exp-fg-high", "group": "fg", "label": "Experimental now + VFG High 3x", "args": ["--sr", "nis", "--sr-target", "1440p", "--compression-restore-strength", "0.5", "--fg", "vfg-high", "--fg-mult", "3"], "hdrArgs": ["--hdr-detail-restore-strength", "0.3"], "compare": "exp-fg-med", "realFramesMatch": "exp-current"},
+    {"id": "fsr4-fg-med", "group": "fg", "label": "FSR 4.1.2 combo + VFG Medium 3x", "args": ["--sr", "fsr4", "--sr-target", "1440p", "--compression-restore-strength", "0.5", "--fg", "vfg-med", "--fg-mult", "3"], "hdrArgs": ["--hdr-detail-restore-strength", "0.3"], "compare": "exp-fg-med", "realFramesMatch": "fsr4-combo", "requireProvider": ["fsrSrProvider", "4.1.2"]},
+
+    {"id": "sr-nis-4k", "group": "4k", "label": "NIS 4K shown at 1440p", "args": ["--sr", "nis", "--sr-target", "4k"], "compare": "sr-nis"},
+    {"id": "sr-fsr4-4k", "group": "4k", "label": "FSR 4.1.2 4K shown at 1440p", "args": ["--sr", "fsr4", "--sr-target", "4k"], "compare": "sr-fsr4", "requireProvider": ["fsrSrProvider", "4.1.2"]}
+  ]
+}

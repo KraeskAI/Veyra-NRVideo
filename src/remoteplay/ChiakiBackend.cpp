@@ -3,6 +3,9 @@
 // Windows native initialization and source regression evidence: see execution log.
 #include "veyra/remoteplay/ChiakiBackend.h"
 #include "veyra/remoteplay/PsnDiagnostics.h"
+#if defined(VEYRA_STREAM_CAPTURE)
+#include "veyra/remoteplay/StreamCapture.h"
+#endif
 #include "veyra/Log.h"
 #include <format>
 #include <chiaki/session.h>
@@ -321,6 +324,11 @@ struct ChiakiBackend::Impl {
         if(cantDisplay)++self.displayBlockedEvents;
         try{log::info("remoteplay",std::format("event=display-blocked blocked={}",cantDisplay));}catch(...){}
     }
+#if defined(VEYRA_STREAM_CAPTURE)
+    // Research build only, and off unless VEYRA_STREAM_CAPTURE_DIR is set. Destroyed (drained and flushed)
+    // with this object, after the session threads have been joined.
+    std::unique_ptr<StreamCapture> capture;
+#endif
     static bool videoCallback(std::uint8_t* data,std::size_t size,
         const ChiakiVeyraVideoSampleInfo* info,void* user) noexcept {
         auto& self=*static_cast<Impl*>(user);
@@ -342,6 +350,9 @@ struct ChiakiBackend::Impl {
             sample.width=info->width;sample.height=info->height;
             sample.framesLost=info->frames_lost;sample.referenceRecovered=info->reference_recovered;
             sample.payload=PaddedBytes::copy({data,size});++self.videoCallbacks;
+#if defined(VEYRA_STREAM_CAPTURE)
+            if(self.capture)self.capture->push(sample);
+#endif
             const bool accepted=self.token.video(std::move(sample));if(!accepted)++self.callbackRejected;return accepted;
         }catch(...){self.apiError=-1001;self.token.failed(-1001);return false;}
     }
@@ -405,6 +416,13 @@ BackendResult ChiakiBackend::start(const NativeConnectRequest& request,SessionIn
     auto init=initializeChiaki();if(!init.ok)return init;
     p_=std::make_unique<Impl>(std::move(token));auto& s=*p_;s.host=request.host;s.profile=request.video;
     s.discardMedia=discardMedia;
+#if defined(VEYRA_STREAM_CAPTURE)
+    if(const auto capture=streamCaptureConfigFromEnvironment();capture&&!discardMedia){
+        s.capture=StreamCapture::open(*capture);
+        log::info("stream-capture",s.capture?std::format("recording compressed video, limits {} MB / {} s",capture->maxBytes>>20,capture->maxSeconds)
+                                           :std::string("requested but the capture directory could not be opened"));
+    }
+#endif
     s.psnDiagnostics=request.psn;
     // Verbose formatting has per-packet overhead: enable only for explicit diagnostics.
     // Callback above whitelists numeric quality fields and never forwards raw text.
