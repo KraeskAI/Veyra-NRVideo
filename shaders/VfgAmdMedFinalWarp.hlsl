@@ -118,6 +118,31 @@ float offFrameKeep(float oob, float3 c, float3 ref)
     return exp(-g * min((oob - 0.5f) * 0.75f, 16.0f));
 }
 
+#ifdef VEYRA_VFG_CONFIDENCE
+// Research arm, never compiled into the product DXIL (M12, docs/AMD_M12_QUALITY_2026-12-22.md).
+// Suspicion is the disagreement between what the previous-frame taps and the current-frame taps show
+// around this output pixel. It cannot see a match that is wrong by a whole texture period.
+static const float kSuspectLo = 0.04f;
+static const float kSuspectHi = 0.12f;
+
+float sideDisagreement(float2 uv0A, float2 uv1A, float2 uv0B, float2 uv1B, float4 w)
+{
+    static const float2 kOffsets[5] = {float2(0, 0), float2(3, 0), float2(-3, 0), float2(0, 3), float2(0, -3)};
+    float2 texel = float2(1.0f / float(srcW), 1.0f / float(srcH));
+    float sum = 0.0f;
+    [unroll] for (uint i = 0u; i < 5u; ++i) {
+        float2 o = kOffsets[i] * texel;
+        float3 a = (w.x * prevTex.SampleLevel(linearClamp, uv0A + o, 0.0f).rgb +
+                    w.z * prevTex.SampleLevel(linearClamp, uv0B + o, 0.0f).rgb) / max(w.x + w.z, 1e-6f);
+        float3 b = (w.y * currTex.SampleLevel(linearClamp, uv1A + o, 0.0f).rgb +
+                    w.w * currTex.SampleLevel(linearClamp, uv1B + o, 0.0f).rgb) / max(w.y + w.w, 1e-6f);
+        float3 d = abs(a - b);
+        sum += max(d.r, max(d.g, d.b));
+    }
+    return sum * 0.2f;
+}
+#endif
+
 groupshared float s2Tile[12][64]; // Up to 8x8 coarse stage2 texels * 12 channels (3072 B)
 groupshared float s1Tile[12][36]; // Up to 6x6 coarse stage1 texels * 12 channels (1728 B)
 
@@ -316,6 +341,34 @@ void main(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : SV
     float invSum = 1.0f / (w0A + w1A + w0B + w1B);
 
     float3 rgb = (w0A * c0A + w1A * c1A + w0B * c0B + w1B * c1B) * invSum;
+
+#ifdef VEYRA_VFG_CONFIDENCE
+    float suspect = smoothstep(kSuspectLo, kSuspectHi,
+        sideDisagreement(makeWarpUv(fOx, fOy, dx0A, dy0A), makeWarpUv(fOx, fOy, dx1A, dy1A),
+                         makeWarpUv(fOx, fOy, dx0B, dy0B), makeWarpUv(fOx, fOy, dx1B, dy1B),
+                         float4(w0A, w1A, w0B, w1B)));
+    float side0 = w0A + w0B;
+    float side1 = w1A + w1B;
+#if VEYRA_VFG_CONFIDENCE == 1
+    // One motion-compensated side (the one the model favours) instead of a mix of misaligned sides.
+    float p0 = pow(side0 * invSum, 4.0f);
+    float p1 = pow(side1 * invSum, 4.0f);
+    float3 prevSide = (w0A * c0A + w0B * c0B) / max(side0, 1e-6f);
+    float3 currSide = (w1A * c1A + w1B * c1B) / max(side1, 1e-6f);
+    float3 fallback = (p0 * prevSide + p1 * currSide) / max(p0 + p1, 1e-6f);
+#else
+    // Unwarped nearer real picture. The pass has no phase constant, so the phase is read from how far
+    // each side reaches: the previous frame is nearer when its offsets are the shorter ones.
+    float reach0 = w0A * length(float2(dx0A, dy0A)) + w0B * length(float2(dx0B, dy0B));
+    float reach1 = w1A * length(float2(dx1A, dy1A)) + w1B * length(float2(dx1B, dy1B));
+    float3 fallback = (reach0 * side1 <= reach1 * side0) ? prevTex.Load(int3(ox, oy, 0)).rgb
+                                                         : currTex.Load(int3(ox, oy, 0)).rgb;
+#endif
+    rgb = lerp(rgb, fallback, suspect);
+#ifdef VEYRA_VFG_CONFIDENCE_DEBUG
+    rgb = lerp(rgb, float3(0.6f, 0.0f, 0.0f), suspect);
+#endif
+#endif
 
     outTex[uint2(ox, oy)] = float4(rgb, 1.0f);
 }

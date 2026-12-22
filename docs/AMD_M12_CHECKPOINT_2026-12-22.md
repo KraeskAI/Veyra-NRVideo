@@ -1,5 +1,7 @@
 # M12 checkpoint — incomplete, no candidate recommendation
 
+Superseded by [AMD_M12_QUALITY_2026-12-22.md](AMD_M12_QUALITY_2026-12-22.md), which ran both experiments on the GPU.
+
 Base: `ed5e1757d2fb19ec94b97fde71ced0cf48b16b38`. Attempt
 `goal-8bcba85dcb846fa5:A1:T1`, generation 21. This is implementer evidence,
 not independent QA or acceptance. Neither requested experiment is delivered.

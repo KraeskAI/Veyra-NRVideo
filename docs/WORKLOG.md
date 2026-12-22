@@ -3178,3 +3178,10 @@ RTX 5070 使用 `run-replay.py --fault` 经正式实时调度和原生 DXGI 呈�
 使用 `E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/build-engine-only.py` 隔离编译引擎并重新链接呈现测试。`test-policy.py` 以实际满档试探代码做固定成本和时间输入对照，原策略不满足断言，还原后断言通过，包括 80 秒内保持停试。 [构建回执](<E:/项目/Veyra/logs/codex-vfg-probe-backoff-20261201/build-result.json>) · [策略验证](<E:/项目/Veyra/tmp/codex-vfg-probe-backoff-20261201/policy-probe/restored.txt>)
 
 `run-vfg.py` 在 RTX 5070 上完成 66 秒 4K30 VFG 高档 3× 回放并正常退出。两次实际满档试探的成本分别为 34.123 和 33.748 ms，预算 33.478 ms，记录的退避为 16 和 64 秒。超过预算 2% 的停试条件由定向策略验证覆盖。本轮交付源码与验证。 [回放结果](<E:/项目/Veyra/tests/codex-vfg-probe-backoff-20261201/vfg-high-3x-4k30/console.log>)
+
+## 2026-12-22 AMD M12：VFG 置信度与自适应 NIS 实验（均为否定结果）
+
+RX 6700 XT 离线 bench 实测。两个研究开关仅编译期生效，未定义时三个着色器与 M11 bench 逐字节一致；默认值、C++、已装版本未改。
+VFG 单侧回退在真实抽帧参考上改动像素 6 窗口中 5 个更差；自适应 NIS 在参考图上不优于锐度 0。不启用。
+命令、数字、未验范围见 [AMD_M12_QUALITY_2026-12-22.md](AMD_M12_QUALITY_2026-12-22.md)。
+后续修复（同日）：首次交付因测试文件在无环境变量时全部跳过而未过独立 QA；已补 8 项无需 GPU 的用例。GPU 复跑摘要与首轮一致，另加光晕/色度与真实纹理平移对照，结论不变。

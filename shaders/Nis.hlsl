@@ -39,7 +39,41 @@ float4 NisToWorking(float4 value) {
 float NisSqrt(float value) { return sqrt(max(value, 0.0)); }
 #define sqrt(value) NisSqrt(value)
 #define NVTEX_STORE(texture, position, value) texture[position] = NisToWorking(value)
+
+#ifdef VEYRA_NIS_ADAPTIVE
+// Research arm, never compiled into the product DXIL (M12, docs/AMD_M12_QUALITY_2026-12-22.md). The sharpening
+// gain of each output pixel follows the 6x6 source luma support: weak, incoherent gradients (flat areas and codec
+// noise) get the floor, strong or well-oriented detail keeps the configured strength. Never above the baseline.
+#ifndef VEYRA_NIS_GAIN_FLOOR
+#define VEYRA_NIS_GAIN_FLOOR 0.0
+#endif
+static float gNisGain = 1.0;
+#define kSharpStrengthMin (kSharpStrengthMin * gNisGain)
+#define kSharpStrengthScale (kSharpStrengthScale * gNisGain)
+#define kSharpLimitMin (kSharpLimitMin * gNisGain)
+#define kSharpLimitScale (kSharpLimitScale * gNisGain)
+
+float NisAdaptiveGain(float p[6][6]) {
+    float xx = 0.0, yy = 0.0, xy = 0.0, amplitude = 0.0;
+    [unroll] for (int i = 1; i < 5; ++i) {
+        [unroll] for (int j = 1; j < 5; ++j) {
+            const float a = 0.5 * (p[i][j + 1] - p[i][j - 1]);
+            const float b = 0.5 * (p[i + 1][j] - p[i - 1][j]);
+            xx += a * a;
+            yy += b * b;
+            xy += a * b;
+            amplitude += abs(a) + abs(b);
+        }
+    }
+    amplitude /= 16.0;
+    const float coherence = sqrt((xx - yy) * (xx - yy) + 4.0 * xy * xy) / max(xx + yy, 1e-8);
+    const float detail = smoothstep(0.006, 0.030, amplitude * (0.6 + 0.8 * coherence));
+    return lerp(float(VEYRA_NIS_GAIN_FLOOR), 1.0, detail);
+}
+#include VEYRA_NIS_KERNEL
+#else
 #include "../third_party/nis/NIS_Scaler.h"
+#endif
 #undef sqrt
 
 [numthreads(NIS_THREAD_GROUP_SIZE, 1, 1)]
