@@ -63,6 +63,8 @@ def load_matrix(path: Path, groups: list, only: list | None) -> tuple:
         bad = reserved & set(c.get("args", []) + c.get("hdrArgs", []))
         if bad:
             raise media.MediaError(f"condition {c['id']} may not set {sorted(bad)}")
+        if c.get("sourceStep", 1) not in (1, 2, 3, 4):
+            raise media.MediaError(f"condition {c['id']}: sourceStep must be 1 to 4")
     unknown = set(only or []) - set(identifiers)
     if unknown:
         raise media.MediaError(f"unknown condition id: {sorted(unknown)}")
@@ -238,6 +240,38 @@ def run_condition(bench: Path, source: Path, segment_dir: Path, condition: dict,
     return record
 
 
+def run_arm(bench: Path, entry: dict, stamps: list, segment_dir: Path, condition: dict, window: dict,
+            keep_raw: bool, work_name: str | None = None) -> dict:
+    """One condition of one segment. With "sourceStep": n the graph is given every n-th source picture of the
+    window (what 60->30 sampling keeps), and its output is put back on the source clip's timeline and picture
+    numbers, so it compares slot by slot with the full-rate arms."""
+    fps, step = Fraction(*entry["fps"]), condition.get("sourceStep", 1)
+    if step == 1:
+        return run_condition(bench, Path(entry["path"]), segment_dir, condition, entry["hdr"], fps, window, keep_raw,
+                             work_name)
+    first, lead = window["firstFrame"], window["warmup"] // step
+    name = work_name or condition["id"]
+    excerpt = segment_dir / f"{name}_input.mkv"
+    try:
+        decimate(Path(entry["path"]), entry, first - lead * step, first + window["frames"], step, excerpt)
+    except media.MediaError as error:
+        return {"id": condition["id"], "label": condition["label"], "status": "failed", "problems": [str(error)]}
+    sampled = {"startSeconds": 0.0, "warmup": lead, "frames": (window["frames"] + step - 1) // step}
+    record = run_condition(bench, excerpt, segment_dir, condition, entry["hdr"], fps / step, sampled, keep_raw,
+                           work_name)
+    if record["status"] != "ok":
+        return record
+    zero = next((f for f in record["frames"] if f["kind"] == "real" and f["sourceIndex"] == 0), None)
+    if not zero:
+        return {**record, "status": "failed", "problems": ["no decoded frame for the first measured picture"]}
+    offset = int(round(stamps[first] * 1e7)) - zero["pts100ns"]
+    for f in record["frames"]:
+        f["pts100ns"] += offset
+        f["sourceIndex"] *= step
+    record.update(sourceStep=step, multiplier=record["multiplier"] / step)
+    return record
+
+
 # ---------------------------------------------------------------------------------- checks / metrics
 
 def compare_real(a: dict, b: dict) -> dict:
@@ -288,12 +322,16 @@ def descriptive_metrics(record: dict, segment_dir: Path, out: tuple, rois: dict)
     """No reference exists here, so none of these says which picture is better."""
     stream = review.Stream(record, segment_dir)
     reader = stream.reader()
-    detail, change, second = [], [], []
-    previous, before = None, None
+    detail, change, second, moved = [], [], [], []
+    previous, before, coarse = None, None, None
     hdr = stream.maxval > 255
     try:
         for entry in stream.entries:
             frame = reader.frame(entry["storeIndex"])
+            whole = media.luma(frame[::4, ::4], stream.maxval, hdr)
+            if coarse is not None:
+                moved.append(float(np.abs(whole - coarse).mean()))
+            coarse = whole
             y = np.stack([media.luma(media.present(frame, *out, stream.maxval, roi), stream.maxval, hdr)
                           for roi in rois.values()])
             detail.append(statistics.fmean(media.detail_energy(tile) for tile in y))
@@ -305,7 +343,8 @@ def descriptive_metrics(record: dict, segment_dir: Path, out: tuple, rois: dict)
     finally:
         reader.close()
     mean = lambda v: round(statistics.fmean(v), 6) if v else None
-    return {"edgeEnergy": mean(detail), "frameToFrameChange": mean(change), "secondDifference": mean(second)}
+    return {"edgeEnergy": mean(detail), "frameToFrameChange": mean(change), "secondDifference": mean(second),
+            "stallShare": media.stall_share(moved)}
 
 
 # ------------------------------------------------------------------------------------------- holdout
@@ -527,8 +566,8 @@ def report_markdown(results: dict) -> str:
             w = segment["window"]
             lines += [f"### Segment `{segment['name']}` (source frames {w['firstFrame']}.."
                       f"{w['firstFrame'] + w['frames'] - 1}, warm-up {w['warmup']})", "",
-                      "| condition | status | identical to off twin | edge energy | frame change | GPU ms (context) |",
-                      "|---|---|---|---|---|---|"]
+                      "| condition | status | identical to off twin | edge energy | frame change | stalled outputs | GPU ms (context) |",
+                      "|---|---|---|---|---|---|---|"]
             for r in segment["conditions"]:
                 off = r.get("versusOff")
                 m = r.get("metrics", {})
@@ -536,6 +575,7 @@ def report_markdown(results: dict) -> str:
                 lines.append(f"| {r['id']} | {r['status']}{': ' + '; '.join(r['problems']) if r['problems'] else ''} | "
                              f"{str(off['identical']) + '/' + str(off['compared']) if off else ''} | "
                              f"{m.get('edgeEnergy', '')} | {m.get('frameToFrameChange', '')} | "
+                             f"{'' if m.get('stallShare') is None else m['stallShare']} | "
                              f"{'' if gpu is None else round(gpu, 2)} |")
             lines.append("")
             for finding in segment["findings"]:
@@ -594,7 +634,14 @@ def command_run(a) -> int:
     if not listing["inputs"]:
         print("no usable input", file=sys.stderr)
         return 2
-    results = {"schemaVersion": "VeyraEvalResults/1", "bench": bench_provenance(bench), "matrix": matrix,
+    # A condition may name its own bench build ("bench"), so that two builds are compared on the same pictures.
+    benches = {c["id"]: Path(c["bench"]).resolve() for c in chosen if c.get("bench")}
+    for identifier, path in benches.items():
+        if not path.is_file():
+            print(f"bench not found for {identifier}: {path}", file=sys.stderr)
+            return 2
+    results = {"schemaVersion": "VeyraEvalResults/1", "bench": bench_provenance(bench),
+               "conditionBenches": {i: bench_provenance(p) for i, p in benches.items()}, "matrix": matrix,
                "selected": [c["id"] for c in chosen], "output": {"width": size[0], "height": size[1]},
                "blindSeed": a.blind_seed, "inputs": [], "rejected": listing["rejected"]}
     failed = bool(listing["rejected"])
@@ -632,8 +679,8 @@ def command_run(a) -> int:
                                           f"passed --max-gib {a.max_gib:g}")
                     write_results(out_dir, results)
                     return 1
-                record = run_condition(bench, Path(entry["path"]), folder, condition, entry["hdr"], fps, window,
-                                       a.keep_raw)
+                record = run_arm(benches.get(condition["id"], bench), entry, stamps, folder, condition, window,
+                                 a.keep_raw)
                 if record["status"] == "ok":
                     wrong = check_window(record, window, stamps, fps)
                     if wrong:
@@ -676,8 +723,8 @@ def command_run(a) -> int:
                 condition = next((c for c in chosen if c["id"] == identifier), None)
                 if not condition or identifier not in firsts:
                     continue
-                again = run_condition(bench, Path(entry["path"]), out_dir / segment["name"], condition, entry["hdr"],
-                                      fps, segment["window"], False, f"repeat_{identifier}")
+                again = run_arm(benches.get(identifier, bench), entry, stamps, out_dir / segment["name"], condition,
+                                segment["window"], False, f"repeat_{identifier}")
                 if again["status"] != "ok":
                     failed = True
                     item["determinism"][identifier] = {"identical": 0, "compared": 0}

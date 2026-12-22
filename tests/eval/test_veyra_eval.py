@@ -350,6 +350,60 @@ class Run(unittest.TestCase):
             self.assertIn("INCOMPLETE", json.loads((tmp / "out" / "results.json").read_text())["stopped"])
 
 
+    @unittest.skipUnless(os.name == "nt", "the stand-in benches are Windows batch files")
+    def test_a_condition_with_its_own_bench_is_replayed_by_that_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            ffmpeg("-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=1", "-c:v", "libx264", "-pix_fmt",
+                   "yuv420p", tmp / "clip.mp4")
+            for name in ("shared", "patched"):
+                (tmp / f"{name}.cmd").write_text(f"@echo answered by {name}\n@exit /b 5\n")
+            matrix = {"schemaVersion": "VeyraEvalMatrix/1", "output": {"width": 640, "height": 360},
+                      "baseline": "plain", "conditions": [
+                          {"id": "plain", "group": "a", "label": "shared build", "args": []},
+                          {"id": "fixed", "group": "a", "label": "patched build", "args": [],
+                           "bench": str(tmp / "patched.cmd")}]}
+            (tmp / "m.json").write_text(json.dumps(matrix))
+            command = ["run", "--inputs", str(tmp / "clip.mp4"), "--bench", str(tmp / "shared.cmd"), "--matrix",
+                       str(tmp / "m.json"), "--groups", "a", "--segments", "0:s", "--repeat", "",
+                       "--out", str(tmp / "out"), "--allow-while-veyra-running"]
+            harness.main(command)
+            results = json.loads((tmp / "out" / "results.json").read_text())
+            answered = {c["id"]: " ".join(c["problems"]) for c in results["inputs"][0]["segments"][0]["conditions"]}
+            self.assertIn("answered by shared", answered["plain"])
+            self.assertIn("answered by patched", answered["fixed"])
+            self.assertEqual(list(results["conditionBenches"]), ["fixed"])
+            (tmp / "patched.cmd").unlink()
+            self.assertEqual(harness.main(command), 2)
+
+
+class MetricControls(unittest.TestCase):
+    """Deliberately bad pictures against a known synthetic reference: what each measure may be trusted to say."""
+
+    def setUp(self):
+        y, x = np.mgrid[0:128, 0:192].astype(np.float64)
+        self.reference = np.clip(0.5 + 0.2 * np.sin(x / 2.1) * np.cos(y / 2.7) + 0.15 * ((x // 16 + y // 16) % 2)
+                                 - 0.075, 0.0, 1.0)
+        f = self.reference
+        soft = (4 * f + np.roll(f, 1, 0) + np.roll(f, -1, 0) + np.roll(f, 1, 1) + np.roll(f, -1, 1)) / 8
+        self.bad = {"blurred": soft, "oversharpened": np.clip(f + 2.5 * (f - soft), 0.0, 1.0),
+                    "shifted": np.roll(f, 2, 1)}
+
+    def test_reference_measures_reject_every_bad_picture(self):
+        # The yardstick is a change nobody can see: one ten-bit code of dither.
+        y, x = np.mgrid[0:128, 0:192]
+        invisible = self.reference + ((x + y) % 2) / 1023
+        self.assertEqual(media.psnr(self.reference, self.reference, 1), 99.0)
+        for name, picture in self.bad.items():
+            self.assertLess(media.psnr(self.reference, picture, 1), media.psnr(self.reference, invisible, 1) - 20, name)
+            self.assertLess(media.ssim(self.reference, picture), media.ssim(self.reference, invisible), name)
+
+    def test_detail_energy_rewards_oversharpening_so_it_cannot_rank_quality(self):
+        energy = media.detail_energy(self.reference)
+        self.assertGreater(media.detail_energy(self.bad["oversharpened"]), 1.2 * energy)
+        self.assertLess(media.detail_energy(self.bad["blurred"]), energy)
+
+
 class Review(unittest.TestCase):
     def test_blind_clips_show_the_sides_the_key_names(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -470,6 +524,104 @@ class Tools(unittest.TestCase):
         # A strip that starts inside a hold must say so in its first cell.
         self.assertEqual([m for _, m in review.slot_frames(slow, slots, 1, 3, tolerance)], ["-", "-", "R"])
         self.assertEqual([m for _, m in review.slot_frames(fast, slots, 0, 4, tolerance)], ["R", "G", "G", "R"])
+
+
+
+class Cadence(unittest.TestCase):
+    def test_a_stall_every_other_picture_is_reported_and_even_motion_is_not(self):
+        even = [0.010, 0.011, 0.0095, 0.0105] * 6
+        # 3x frame generation over a picture that repeats: three outputs stand still, three move.
+        repeated = [0.0001, 0.0002, 0.0001, 0.010, 0.011, 0.010] * 4
+        self.assertEqual(media.stall_share(even), 0.0)
+        self.assertEqual(media.stall_share(repeated), 0.5)
+
+    def test_a_still_window_has_no_cadence_to_judge(self):
+        self.assertIsNone(media.stall_share([0.0, 0.0002, 0.0001] * 5))
+        self.assertIsNone(media.stall_share([]))
+
+    def test_arms_with_different_output_rates_share_one_grid(self):
+        def stream(multiplier, step_100ns, count):
+            s = review.Stream.__new__(review.Stream)
+            s.multiplier = multiplier
+            s.entries = [{"pts100ns": i * step_100ns, "kind": "real", "sourceIndex": i, "storeIndex": i}
+                         for i in range(count)]
+            return s
+
+        # 60 fps source frames, a 90 fps arm (3x over every second picture) and a 180 fps arm.
+        for arms, expected in (((1, 1.5), 3), ((3, 3.0), 3), ((1.5, 1.5), 1.5)):
+            streams = [stream(m, round(1e7 / (60 * m)), int(6 * m) + 1) for m in arms]
+            slots, _, multiplier = review.timeline(streams, Fraction(60))
+            self.assertEqual(multiplier, expected, arms)
+            self.assertAlmostEqual(slots[1] - slots[0], 1e7 / (60 * expected), delta=1)
+
+
+class SampledArm(unittest.TestCase):
+    """An arm with "sourceStep" 2 must come out on the full-rate arm's picture numbers and times. Only the bench
+    executable is replaced: the stand-in decodes whatever file it is handed, so identity is shown by pixels."""
+
+    FPS = 60
+
+    def fake_bench(self, bench, source, work, args, start, warmup, frames, dump_bytes, label):
+        work.mkdir(parents=True, exist_ok=True)
+        raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(source), "-fps_mode", "passthrough", "-f",
+                              "rawvideo", "-pix_fmt", "rgba", "-"], capture_output=True, check=True).stdout
+        pictures = [raw[i:i + 64 * 36 * 4] for i in range(0, len(raw), 64 * 36 * 4)]
+        stamps = harness.frame_stamps(source)
+        first = next(i for i, t in enumerate(stamps) if t >= start) + warmup
+        multiplier = harness.multiplier_of(args)
+        lines, offset = [], 0
+        with open(work / "frames.raw", "wb") as out:
+            def emit(data, kind, index, subframe, seconds):
+                nonlocal offset
+                out.write(data)
+                lines.append(json.dumps({"data": True, "width": 64, "height": 36, "format": "R8G8B8A8_UNORM",
+                                         "offset": offset, "bytes": len(data), "kind": kind, "sourceIndex": index,
+                                         "subframe": subframe, "pts100ns": int(round(seconds * 1e7))}))
+                offset += len(data)
+
+            for index in range(frames):
+                at = first + index
+                for k in range(1, multiplier):
+                    seconds = stamps[at - 1] + (stamps[at] - stamps[at - 1]) * k / multiplier
+                    emit(pictures[at - 1], "generated", index, k, seconds)
+                emit(pictures[at], "real", index, 0, stamps[at])
+        (work / "frames.jsonl").write_text("\n".join(lines))
+        report = {"config": {"srEnabled": False, "fgEnabled": multiplier > 1, "hdrOutput": False},
+                  "contentAware": {"compressionRestoreEnabled": False, "hdrDetailRestoreEnabled": False,
+                                   "descaleEnabled": False},
+                  "adapter": {}, "verification": {},
+                  "gpuTimeMs": {"graphSpan": {"median": 0.0}, "fgBatch": {"median": 0.0}}}
+        return {"exitCode": 0, "report": report, "command": [], "wallSeconds": 0.0}
+
+    def test_sampled_arm_matches_the_full_rate_arm_picture_for_picture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            clip = tmp / "clip.mkv"
+            ffmpeg("-f", "lavfi", "-i", f"testsrc2=size=64x36:rate={self.FPS}", "-frames:v", 24, "-c:v", "ffv1",
+                   "-pix_fmt", "yuv420p", clip)
+            entry = media.probe(clip, "synthetic")
+            stamps = harness.frame_stamps(clip)
+            window = {"firstFrame": 8, "warmup": 8, "frames": 12, "startSeconds": 0.0}
+            plain = {"id": "full", "label": "full", "args": []}
+            sampled = {"id": "half", "label": "half", "args": ["--fg", "vfg-med", "--fg-mult", "6"], "sourceStep": 2}
+            original = harness.run_bench
+            harness.run_bench = self.fake_bench
+            try:
+                full = harness.run_arm(Path("bench"), entry, stamps, tmp, plain, window, False)
+                half = harness.run_arm(Path("bench"), entry, stamps, tmp, sampled, window, False)
+            finally:
+                harness.run_bench = original
+            self.assertEqual((full["status"], half["status"]), ("ok", "ok"), (full["problems"], half["problems"]))
+            reals = [f for f in half["frames"] if f["kind"] == "real"]
+            self.assertEqual([f["sourceIndex"] for f in reals], [0, 2, 4, 6, 8, 10])
+            self.assertEqual(harness.compare_real(half, full), {"compared": 6, "identical": 6})
+            times = {f["sourceIndex"]: f["pts100ns"] for f in full["frames"]}
+            for f in reals:
+                self.assertAlmostEqual(f["pts100ns"], times[f["sourceIndex"]], delta=15000, msg=f["sourceIndex"])
+            # 6x over every second picture is three output slots per source picture: the 180 Hz grid.
+            self.assertEqual(half["multiplier"], 3)
+            slots = [f["pts100ns"] for f in half["frames"]]
+            self.assertTrue(all(abs((b - a) - 1e7 / 180) < 15000 for a, b in zip(slots[5:], slots[6:])))
 
 
 if __name__ == "__main__":

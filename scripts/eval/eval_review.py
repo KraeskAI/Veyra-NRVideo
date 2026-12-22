@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import random
 import subprocess
 from fractions import Fraction
@@ -30,6 +31,7 @@ class Stream:
         self.width, self.height = record["width"], record["height"]
         self.path = segment_dir / record["store"]
         self.entries = [e for e in record["frames"] if e["data"]]
+        self.generates = any(e["kind"] == "generated" for e in self.entries)
 
     def at(self, pts: int, tolerance: int) -> dict:
         """The latest frame whose content time has been reached: what a viewer would have on screen."""
@@ -46,11 +48,14 @@ class Stream:
 
 def timeline(streams: list, fps: Fraction) -> tuple:
     """Slot times shared by the given streams: from the first real frame to the last, at the highest rate."""
-    multiplier = max(s.multiplier for s in streams)
+    # A multiplier is output frames per source picture of the clip; it is fractional for an arm that samples the
+    # source. The shared grid is the lowest rate every arm divides, so no arm is shown with uneven pulldown.
+    rates = [Fraction(s.multiplier).limit_denominator(16) for s in streams]
+    multiplier = Fraction(math.lcm(*(r.numerator for r in rates)), math.gcd(*(r.denominator for r in rates)))
     first = max(next(e["pts100ns"] for e in s.entries if e["kind"] == "real" and e["sourceIndex"] == 0)
                 for s in streams)
     last = min(max(e["pts100ns"] for e in s.entries if e["kind"] == "real") for s in streams)
-    step = 1e7 / (float(fps) * multiplier)
+    step = 1e7 / float(fps * multiplier)
     count = int(round((last - first) / step)) + 1
     return [first + int(round(i * step)) for i in range(count)], int(step / 4), multiplier
 
@@ -299,10 +304,10 @@ def build(segment_dir: Path, review: Path, records: list, pairs: list, out: tupl
     base = next(iter(streams.values()))
     rois = rois or auto_rois(base, out, (out[0] // 6 & ~1, out[1] // 6 & ~1))
     result = {"rois": rois, "sheets": [], "strips": [], "ab": [], "blind": [], "full": []}
-    still = [s for s in streams.values() if s.multiplier == 1]
+    still = [s for s in streams.values() if not s.generates]
     result["sheets"] = [p.name for p in contact_sheets(still or list(streams.values()), out, rois, fps, review, hdr)]
 
-    generating = [s for s in streams.values() if s.multiplier > 1]
+    generating = [s for s in streams.values() if s.generates]
     if generating:
         for name in ("motion", "static"):
             if name in rois:
@@ -319,7 +324,7 @@ def build(segment_dir: Path, review: Path, records: list, pairs: list, out: tupl
         paths = {"preview": review / f"{name}.mp4"}
         if hdr:
             paths["hdr10"] = review / f"{name}_hdr10.mp4"
-        if a.multiplier > 1 or b.multiplier > 1:
+        if a.generates or b.generates:
             paths["slow"] = review / f"{name}_quarter.mp4"
 
         blind.mkdir(exist_ok=True)

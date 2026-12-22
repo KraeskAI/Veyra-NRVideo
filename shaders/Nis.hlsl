@@ -33,8 +33,14 @@ float4 NisToWorking(float4 value) {
     return value;
 }
 
+// The kernel takes sqrt(luminance) of linear HDR. scRGB holds colours outside BT.709 as negative channels, so
+// rounding can leave a texel's luminance a hair below zero; sqrt then returns NaN and the filter taps spread it
+// over a block of output pixels. The vendored kernel has no hook there, so its sqrt is clamped from here.
+float NisSqrt(float value) { return sqrt(max(value, 0.0)); }
+#define sqrt(value) NisSqrt(value)
 #define NVTEX_STORE(texture, position, value) texture[position] = NisToWorking(value)
 #include "../third_party/nis/NIS_Scaler.h"
+#undef sqrt
 
 [numthreads(NIS_THREAD_GROUP_SIZE, 1, 1)]
 void main(uint3 groupIndex : SV_GroupID, uint3 threadIndex : SV_GroupThreadID) {

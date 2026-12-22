@@ -2271,6 +2271,16 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_definitions(veyra_color_grade_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
   target_include_directories(veyra_color_grade_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   target_link_libraries(veyra_color_grade_tests PRIVATE veyra_pipeline)
+  # NIS in linear HDR must not blank pixels around a negative-luminance texel
+  # (compression restoration can write one). Skips without a D3D12 adapter.
+  add_executable(veyra_nis_gpu_tests tests/integration/NisGpuTests.cpp)
+  veyra_apply_warnings(veyra_nis_gpu_tests)
+  target_compile_features(veyra_nis_gpu_tests PRIVATE cxx_std_20)
+  target_compile_options(veyra_nis_gpu_tests PRIVATE /utf-8)
+  target_compile_definitions(veyra_nis_gpu_tests PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+  target_link_libraries(veyra_nis_gpu_tests PRIVATE veyra_pipeline veyra_gfx veyra_base)
+  add_test(NAME veyra_nis_gpu_tests COMMAND veyra_nis_gpu_tests)
+  set_tests_properties(veyra_nis_gpu_tests PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
   # GPU contract for the v4 colour chain: identity when off/neutral, exposure,
   # curve, saturation and hue, all through a real graph and its ingest pass.
   add_executable(veyra_color_grade_gpu_tests tests/integration/ColorGradeGpuTests.cpp src/engine/EffectChain.cpp)

@@ -475,6 +475,17 @@ def detail_energy(y: np.ndarray) -> float:
     return float(np.abs(lap).mean())
 
 
+def stall_share(changes: list, moving: float = 0.001) -> float | None:
+    """Share of consecutive output frames that barely move although the window is moving (judder). None for a still
+    window. It measures cadence only: a ghosted or warped in-between frame counts as movement."""
+    if not changes:
+        return None
+    typical = float(np.percentile(changes, 75))
+    if typical < moving:
+        return None
+    return round(sum(c < 0.25 * typical for c in changes) / len(changes), 4)
+
+
 def psnr(a: np.ndarray, b: np.ndarray, maxval: int) -> float:
     mse = float(np.mean((a.astype(np.float64) - b.astype(np.float64)) ** 2))
     return 99.0 if mse == 0 else 10 * math.log10(maxval * maxval / mse)
