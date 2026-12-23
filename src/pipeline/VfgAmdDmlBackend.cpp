@@ -591,6 +591,8 @@ struct VfgAmdDmlBackend::Impl {
     bool motionHistoryValid = false;
     unsigned motionSubframe = 0u;
     float motionPhase = 0.0f;
+    // M14: mode bit 9 (512) selects the context-aware coarse-to-fine pass; it keeps one estimate per pair.
+    uint64_t motionContextSerial = 0;
 #endif
     bool timestepUploaded = false;
     uint16_t lastTimestepHalf = 0u;
@@ -993,6 +995,15 @@ struct VfgAmdDmlBackend::Impl {
             motionGridW = (width + 15u) / 16u;
             motionGridH = (height + 15u) / 16u;
             motionBytes = uint64_t(motionGridW) * motionGridH * 9u * 16u;
+            const bool context = (motionMode & 512) != 0;
+            if (context) {
+                // Same sum as the offsets in VfgAmdMedContextMotion.hlsl (floats).
+                const uint64_t blocks = uint64_t(motionGridW) * motionGridH;
+                const uint64_t cells = uint64_t((width + 7u) / 8u) * ((height + 7u) / 8u);
+                motionBytes = 4u * (2u * uint64_t(width / 4u) * (height / 4u) + blocks * (561u * 4u + 20u) +
+                                    cells * 16u);
+                motionContextSerial = 0;
+            }
             D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
             D3D12_RESOURCE_DESC rd{};
             rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
@@ -1005,7 +1016,8 @@ struct VfgAmdDmlBackend::Impl {
                 motionMode, motionGridW, motionGridH));
             return checkHr(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd,
                        D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&motionBuf)), "Create motion research buffer") &&
-                   createPipelineFromDxil("VfgAmdMedMotionResearch.dxil", 16u, 5u, 2u, true, mergeRootSig, mergePso);
+                   createPipelineFromDxil(context ? "VfgAmdMedContextMotion.dxil" : "VfgAmdMedMotionResearch.dxil",
+                                          16u, 5u, 2u, true, mergeRootSig, mergePso);
         }
 #endif
         return createPipelineFromDxil("VfgAmdMedFinalWarp.dxil", 10u, 5u, 1u, true, mergeRootSig, mergePso);
@@ -3441,7 +3453,38 @@ bool VfgAmdDmlBackend::copyOutput(ID3D12GraphicsCommandList* list,
     list->SetComputeRoot32BitConstants(0, p.quality == 2u ? 11u : 10u, consts, 0);
     list->SetComputeRootDescriptorTable(1, p.slotGpu(mergeSlot));
 #ifdef VEYRA_VFG_MOTION_RESEARCH
-    if (p.quality == 1u && p.motionMode >= 0) {
+    if (p.quality == 1u && p.motionMode >= 0 && (p.motionMode & 512) != 0) {
+        // Passes 0-6 estimate the pair's motion once; passes 7-9 use it at this output time.
+        uint32_t extra[6] = {uint32_t(p.motionMode), 0u, 0u, 0u, p.motionGridW, p.motionGridH};
+        std::memcpy(&extra[1], &p.motionPhase, sizeof(float));
+        const uint32_t cellsW = (p.width + 7u) / 8u, cellsH = (p.height + 7u) / 8u;
+        const auto run = [&](uint32_t pass, uint32_t index, uint32_t x, uint32_t y) {
+            extra[2] = pass;
+            extra[3] = index;
+            list->SetComputeRoot32BitConstants(0, 6, extra, 10);
+            list->Dispatch(x, y, 1u);
+            D3D12_RESOURCE_BARRIER uav{};
+            uav.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            uav.UAV.pResource = p.motionBuf.Get();
+            list->ResourceBarrier(1, &uav);
+        };
+        if (p.motionContextSerial != p.captureSerial) {
+            p.motionContextSerial = p.captureSerial;
+            run(0u, 0u, (p.width / 4u + 15u) / 16u, (p.height / 4u + 15u) / 16u);
+            for (uint32_t pass = 1u; pass <= 2u; ++pass)
+                for (uint32_t grid = 0u; grid < 2u; ++grid) run(pass, grid, p.motionGridW, p.motionGridH);
+            for (uint32_t direction = 0u; direction < 4u; ++direction)
+                for (uint32_t grid = 0u; grid < 2u; ++grid)
+                    run(3u, grid | (direction << 1u), direction < 2u ? p.motionGridH : p.motionGridW, 1u);
+            for (uint32_t grid = 0u; grid < 2u; ++grid) run(4u, grid, p.motionGridW, p.motionGridH);
+            // an even count: the shader reads the support flags from the first buffer afterwards
+            for (uint32_t step = 0u; step < 64u; ++step) run(5u, step, p.motionGridW, p.motionGridH);
+            for (uint32_t grid = 0u; grid < 2u; ++grid) run(6u, grid, cellsW, cellsH);
+        }
+        run(7u, 0u, (cellsW + 15u) / 16u, (cellsH + 15u) / 16u);
+        run(8u, 0u, (cellsW + 15u) / 16u, (cellsH + 15u) / 16u);
+        run(9u, 0u, (p.width + 15u) / 16u, (p.height + 15u) / 16u);
+    } else if (p.quality == 1u && p.motionMode >= 0) {
         // History counts only if the pair directly before this one recorded it, with the other parity.
         if (p.motionSubframe == 1u) {
             p.motionHistoryValid = !reset && p.motionHistoryParity == 1u - parity &&

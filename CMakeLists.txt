@@ -583,6 +583,7 @@ veyra_add_compute_shader(veyra_shader_vfg_amd_med_mid_warp VfgAmdMedMidWarp)
 veyra_add_compute_shader(veyra_shader_vfg_amd_med_final_warp VfgAmdMedFinalWarp)
 if(VEYRA_ENABLE_VFG_MOTION_RESEARCH)
   veyra_add_compute_shader(veyra_shader_vfg_amd_med_motion_research VfgAmdMedMotionResearch)
+  veyra_add_compute_shader(veyra_shader_vfg_amd_med_context_motion VfgAmdMedContextMotion)
 endif()
 veyra_add_compute_shader(veyra_shader_vfg_amd_med_window_attn VfgAmdMedWindowAttn)
 veyra_add_compute_shader(veyra_shader_vfg_amd_med_exact_gelu VfgAmdMedExactGelu)
@@ -1038,7 +1039,7 @@ if(VEYRA_FFMPEG_ROOT AND EXISTS "${VEYRA_FFMPEG_ROOT}/include/libavformat/avform
   add_dependencies(veyra_pipeline veyra_shader_hud_vfg_layout veyra_shader_hud_vfg_compose)
   add_dependencies(veyra_pipeline veyra_shader_nr_downsample_encode_3_to_2)
   if(VEYRA_ENABLE_VFG_MOTION_RESEARCH)
-    add_dependencies(veyra_pipeline veyra_shader_vfg_amd_med_motion_research)
+    add_dependencies(veyra_pipeline veyra_shader_vfg_amd_med_motion_research veyra_shader_vfg_amd_med_context_motion)
   endif()
   add_library(veyra_sources STATIC
     src/source/NativeCaptureSink.cpp
